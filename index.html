@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toxicity Meter</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    font-family: "Segoe UI", Roboto, Arial, sans-serif;
+    color: #0b0b0b;
+    background: #fff;
+  }
+
+  .card {
+    width: 100%;
+    max-width: 640px;
+    text-align: center;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 480 / 300;
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    max-width: 420px;
+    margin: 20px auto 0;
+  }
+
+  input[type="range"] {
+    flex: 1;
+    min-width: 0;
+    height: 8px;
+    appearance: none;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #55f20c 33.3%, #fdc010 33.3% 66.6%, #e80c1c 66.6%);
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    border: 5px solid #0b0b0b;
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    border: 5px solid #0b0b0b;
+  }
+
+  input[type="number"] {
+    width: 84px;
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 18px;
+    text-align: center;
+    color: inherit;
+    background: #fff;
+    border: 2px solid #e2e2e2;
+    border-radius: 10px;
+  }
+
+  input:focus-visible { outline: 2px solid #7aa2ff; outline-offset: 3px; }
+
+  label {
+    display: block;
+    margin-top: 20px;
+    font-size: 14px;
+    color: #666;
+  }
+  label + .controls { margin-top: 10px; }
+</style>
+</head>
+<body>
+
+<main class="card">
+  <canvas id="gauge" role="img" aria-label="Toxicity gauge"></canvas>
+
+  <label for="level">Уровень токсичности (0–100)</label>
+  <div class="controls">
+    <input type="range" id="slider" min="0" max="100" value="25" aria-label="Ползунок уровня">
+    <input type="number" id="level" min="0" max="100" value="25">
+  </div>
+</main>
+
+<script>
+(() => {
+  const canvas = document.getElementById('gauge');
+  const ctx = canvas.getContext('2d');
+  const slider = document.getElementById('slider');
+  const field = document.getElementById('level');
+
+  // Все координаты заданы в системе 480x300, дальше масштабируются под экран
+  const WIDTH = 480;
+  const HEIGHT = 300;
+  const CX = 240;
+  const CY = 215;
+  const RADIUS = 170;
+  const START = Math.PI;   // левый край полукруга
+  const SWEEP = Math.PI;   // шкала на 180°
+  const FONT = '"Roboto", "Segoe UI", Arial, sans-serif';
+
+  // три равных сектора; labelAt — место подписи на дуге (в единицах шкалы)
+  const ZONES = [
+    { from: 0,       to: 100 / 3, color: '#55f20c', label: 'LOW',    labelAt: 14 },
+    { from: 100 / 3, to: 200 / 3, color: '#fdc010', label: 'MEDIUM', labelAt: 50 },
+    { from: 200 / 3, to: 100,     color: '#e80c1c', label: 'HIGH',   labelAt: 86 }
+  ];
+
+  let target = 25;     // выбранное значение
+  let current = 0;     // положение стрелки
+  let velocity = 0;
+  let frame = null;
+  let lastTime = null;
+
+  const toAngle = v => START + (v / 100) * SWEEP;
+  const zoneOf = v => ZONES.find(z => v <= z.to) || ZONES[ZONES.length - 1];
+
+  function halfDisc(r, color) {
+    ctx.beginPath();
+    ctx.moveTo(CX, CY);
+    ctx.arc(CX, CY, r, START, START + SWEEP);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  function drawDial() {
+    for (const z of ZONES) {
+      ctx.beginPath();
+      ctx.moveTo(CX, CY);
+      ctx.arc(CX, CY, RADIUS, toAngle(z.from), toAngle(z.to));
+      ctx.closePath();
+      ctx.fillStyle = z.color;
+      ctx.fill();
+    }
+    halfDisc(96, '#fff');
+    halfDisc(86, '#e2e2e2');
+  }
+
+  // подпись, изогнутая по дуге: каждая буква ставится и поворачивается отдельно
+  function arcText(str, angle, r) {
+    const spacing = 1.5;
+    const widths = [...str].map(ch => ctx.measureText(ch).width + spacing);
+    let a = angle - widths.reduce((sum, w) => sum + w, 0) / r / 2;
+
+    [...str].forEach((ch, i) => {
+      a += widths[i] / r / 2;
+      ctx.save();
+      ctx.translate(CX + Math.cos(a) * r, CY + Math.sin(a) * r);
+      ctx.rotate(a + Math.PI / 2);
+      ctx.fillText(ch, 0, 0);
+      ctx.restore();
+      a += widths[i] / r / 2;
+    });
+  }
+
+  function drawLabels() {
+    ctx.fillStyle = '#0b0b0b';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.font = `800 22px ${FONT}`;
+    for (const z of ZONES) arcText(z.label, toAngle(z.labelAt), RADIUS + 20);
+
+    ctx.font = `900 46px ${FONT}`;
+    ctx.fillText('TOXICITY', CX, 262);
+  }
+
+  function drawNeedle() {
+    ctx.save();
+    ctx.translate(CX, CY);
+    ctx.rotate(toAngle(current));
+    ctx.fillStyle = '#0b0b0b';
+
+    // клиновидная стрелка со скруглённым кончиком
+    ctx.beginPath();
+    ctx.moveTo(0, -9);
+    ctx.lineTo(132, -2.5);
+    ctx.arc(132, 0, 2.5, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(0, 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // кольцо на оси
+    ctx.beginPath();
+    ctx.arc(CX, CY, 13, 0, Math.PI * 2);
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#0b0b0b';
+    ctx.stroke();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, WIDTH, HEIGHT);
+    drawDial();
+    drawLabels();
+    drawNeedle();
+  }
+
+  // Пружинная анимация: стрелка слегка «перелетает» цель, как у настоящего манометра
+  function animate(time) {
+    const dt = lastTime === null ? 1 / 60 : Math.min((time - lastTime) / 1000, 0.05);
+    lastTime = time;
+
+    velocity += ((target - current) * 90 - velocity * 12) * dt;
+    current += velocity * dt;
+
+    // механические упоры по краям шкалы
+    if (current < -2 || current > 102) {
+      current = Math.min(102, Math.max(-2, current));
+      velocity *= -0.3;
+    }
+
+    const settled = Math.abs(target - current) < 0.05 && Math.abs(velocity) < 0.05;
+    if (settled) {
+      current = target;
+      velocity = 0;
+    }
+    draw();
+
+    if (settled) {
+      frame = null;
+      lastTime = null;
+    } else {
+      frame = requestAnimationFrame(animate);
+    }
+  }
+
+  function setValue(value, source) {
+    target = Math.min(100, Math.max(0, value));
+    if (source !== slider) slider.value = target;
+    if (source !== field) field.value = target;
+    canvas.setAttribute('aria-label', `Toxicity: ${target}%, ${zoneOf(target).label}`);
+    if (frame === null) frame = requestAnimationFrame(animate);
+  }
+
+  slider.addEventListener('input', () => setValue(Number(slider.value), slider));
+
+  field.addEventListener('input', () => {
+    // пустое поле во время набора не сбрасывает стрелку
+    if (field.value !== '') setValue(Number(field.value), field);
+  });
+
+  // после ухода из поля приводим введённое к допустимому диапазону
+  field.addEventListener('change', () => { field.value = target; });
+
+  // чёткая картинка на HiDPI-экранах и при изменении размера
+  function resize() {
+    const scale = canvas.clientWidth / WIDTH * (window.devicePixelRatio || 1);
+    canvas.width = Math.round(WIDTH * scale);
+    canvas.height = Math.round(HEIGHT * scale);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    draw();
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  setValue(target);
+})();
+</script>
+</body>
+</html>
