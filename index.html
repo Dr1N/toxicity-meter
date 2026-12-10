@@ -4,18 +4,42 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Toxicity Meter</title>
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121317" media="(prefers-color-scheme: dark)">
 <style>
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff;
+    --ink: #0b0b0b;
+    --muted: #666666;
+    --disc: #e2e2e2;
+    --border: #e2e2e2;
+    --hover: #333333;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121317;
+      --ink: #f2f2f2;
+      --muted: #a0a3ad;
+      --disc: #2b2d35;
+      --border: #3a3d47;
+      --hover: #cfd0d4;
+    }
+  }
+
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
   body {
     min-height: 100vh;
+    min-height: 100dvh;
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 16px;
     font-family: "Segoe UI", Roboto, Arial, sans-serif;
-    color: #0b0b0b;
-    background: #fff;
+    color: var(--ink);
+    background: var(--bg);
   }
 
   .card {
@@ -30,76 +54,117 @@
     aspect-ratio: 480 / 300;
   }
 
-  .controls {
-    display: flex;
-    align-items: center;
-    gap: 14px;
+  .panel {
     max-width: 420px;
     margin: 20px auto 0;
   }
 
+  label {
+    display: block;
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 10px;
+  }
+
+  /* сам input высокий, чтобы по нему было легко попасть пальцем */
   input[type="range"] {
     flex: 1;
     min-width: 0;
-    height: 8px;
+    height: 44px;
     appearance: none;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 8px;
     border-radius: 4px;
     background: linear-gradient(90deg, #55f20c 33.3%, #fdc010 33.3% 66.6%, #e80c1c 66.6%);
-    cursor: pointer;
+  }
+
+  input[type="range"]::-moz-range-track {
+    height: 8px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #55f20c 33.3%, #fdc010 33.3% 66.6%, #e80c1c 66.6%);
   }
 
   input[type="range"]::-webkit-slider-thumb {
     appearance: none;
-    width: 22px;
-    height: 22px;
+    width: 28px;
+    height: 28px;
+    margin-top: -10px;
     border-radius: 50%;
-    background: #fff;
-    border: 5px solid #0b0b0b;
+    background: var(--bg);
+    border: 6px solid var(--ink);
   }
 
   input[type="range"]::-moz-range-thumb {
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: #fff;
-    border: 5px solid #0b0b0b;
+    background: var(--bg);
+    border: 6px solid var(--ink);
   }
 
   input[type="number"] {
     width: 84px;
-    padding: 8px 10px;
+    height: 44px;
+    padding: 0 10px;
     font: inherit;
     font-size: 18px;
     text-align: center;
     color: inherit;
-    background: #fff;
-    border: 2px solid #e2e2e2;
+    background: var(--bg);
+    border: 2px solid var(--border);
     border-radius: 10px;
   }
 
-  input:focus-visible { outline: 2px solid #7aa2ff; outline-offset: 3px; }
-
-  label {
-    display: block;
-    margin-top: 20px;
-    font-size: 14px;
-    color: #666;
-  }
-  label + .controls { margin-top: 10px; }
-
   button {
+    min-height: 44px;
     margin-top: 20px;
-    padding: 12px 24px;
+    padding: 10px 24px;
     font: inherit;
     font-weight: 700;
-    color: #fff;
-    background: #0b0b0b;
+    color: var(--bg);
+    background: var(--ink);
     border: 0;
     border-radius: 10px;
     cursor: pointer;
   }
-  button:hover { background: #333; }
+  button:hover { background: var(--hover); }
+
+  input:focus-visible,
   button:focus-visible { outline: 2px solid #7aa2ff; outline-offset: 3px; }
+
+  /* телефон вертикально */
+  @media (max-width: 480px) {
+    body { padding: 12px; }
+    button { width: 100%; }
+  }
+
+  /* телефон горизонтально: индикатор слева, управление справа */
+  @media (orientation: landscape) and (max-height: 500px) {
+    body { padding: 12px; }
+    .card {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      max-width: 900px;
+    }
+    canvas {
+      flex: 1;
+      min-width: 0;
+      max-width: calc((100vh - 24px) * 1.6);
+    }
+    .panel { width: 40%; margin: 0; }
+    button { width: 100%; }
+  }
 </style>
 </head>
 <body>
@@ -107,6 +172,7 @@
 <main class="card">
   <canvas id="gauge" role="img" aria-label="Toxicity gauge"></canvas>
 
+  <div class="panel">
   <label for="level">Уровень токсичности (0–100)</label>
   <div class="controls">
     <input type="range" id="slider" min="0" max="100" value="25" aria-label="Ползунок уровня">
@@ -114,6 +180,7 @@
   </div>
 
   <button type="button" id="export">Скачать PNG</button>
+  </div>
 </main>
 
 <script>
@@ -146,6 +213,14 @@
   let frame = null;
   let lastTime = null;
 
+  // цвета темы читаются из CSS-переменных
+  let theme;
+  function readTheme() {
+    const css = getComputedStyle(document.documentElement);
+    const get = name => css.getPropertyValue(name).trim();
+    theme = { bg: get('--bg'), ink: get('--ink'), disc: get('--disc') };
+  }
+
   const toAngle = v => START + (v / 100) * SWEEP;
   const zoneOf = v => ZONES.find(z => v <= z.to) || ZONES[ZONES.length - 1];
 
@@ -167,8 +242,8 @@
       ctx.fillStyle = z.color;
       ctx.fill();
     }
-    halfDisc(96, '#fff');
-    halfDisc(86, '#e2e2e2');
+    halfDisc(96, theme.bg);
+    halfDisc(86, theme.disc);
   }
 
   // подпись, изогнутая по дуге: каждая буква ставится и поворачивается отдельно
@@ -189,7 +264,7 @@
   }
 
   function drawLabels() {
-    ctx.fillStyle = '#0b0b0b';
+    ctx.fillStyle = theme.ink;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
@@ -204,7 +279,7 @@
     ctx.save();
     ctx.translate(CX, CY);
     ctx.rotate(toAngle(current));
-    ctx.fillStyle = '#0b0b0b';
+    ctx.fillStyle = theme.ink;
 
     // клиновидная стрелка со скруглённым кончиком
     ctx.beginPath();
@@ -219,10 +294,10 @@
     // кольцо на оси
     ctx.beginPath();
     ctx.arc(CX, CY, 13, 0, Math.PI * 2);
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = theme.bg;
     ctx.fill();
     ctx.lineWidth = 7;
-    ctx.strokeStyle = '#0b0b0b';
+    ctx.strokeStyle = theme.ink;
     ctx.stroke();
   }
 
@@ -289,7 +364,7 @@
     draw();
   }
 
-  // экспорт: отдельный холст 1920x1200 с белым фоном и стрелкой на выбранном значении
+  // экспорт: отдельный холст 1920x1200 с фоном текущей темы и стрелкой на выбранном значении
   function exportPng() {
     const out = document.createElement('canvas');
     const scale = 4;
@@ -304,7 +379,7 @@
     draw();
 
     ctx.globalCompositeOperation = 'destination-over';
-    ctx.fillStyle = '#fff';
+    ctx.fillStyle = theme.bg;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
     ctx = screenCtx;
@@ -321,7 +396,15 @@
   }
 
   document.getElementById('export').addEventListener('click', exportPng);
-  window.addEventListener('resize', resize);
+  // смена темы в системе применяется без перезагрузки
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    readTheme();
+    draw();
+  });
+
+  // следим за размером самого холста: поворот экрана, смена раскладки
+  new ResizeObserver(resize).observe(canvas);
+  readTheme();
   resize();
   setValue(target);
 })();
