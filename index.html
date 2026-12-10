@@ -86,6 +86,20 @@
     color: #666;
   }
   label + .controls { margin-top: 10px; }
+
+  button {
+    margin-top: 20px;
+    padding: 12px 24px;
+    font: inherit;
+    font-weight: 700;
+    color: #fff;
+    background: #0b0b0b;
+    border: 0;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  button:hover { background: #333; }
+  button:focus-visible { outline: 2px solid #7aa2ff; outline-offset: 3px; }
 </style>
 </head>
 <body>
@@ -98,12 +112,14 @@
     <input type="range" id="slider" min="0" max="100" value="25" aria-label="Ползунок уровня">
     <input type="number" id="level" min="0" max="100" value="25">
   </div>
+
+  <button type="button" id="export">Скачать PNG</button>
 </main>
 
 <script>
 (() => {
   const canvas = document.getElementById('gauge');
-  const ctx = canvas.getContext('2d');
+  let ctx = canvas.getContext('2d');   // при экспорте временно подменяется
   const slider = document.getElementById('slider');
   const field = document.getElementById('level');
 
@@ -273,6 +289,38 @@
     draw();
   }
 
+  // экспорт: отдельный холст 1920x1200 с белым фоном и стрелкой на выбранном значении
+  function exportPng() {
+    const out = document.createElement('canvas');
+    const scale = 4;
+    out.width = WIDTH * scale;
+    out.height = HEIGHT * scale;
+
+    const screenCtx = ctx;
+    const needle = current;
+    ctx = out.getContext('2d');
+    ctx.scale(scale, scale);
+    current = target;   // даже если стрелка ещё в движении
+    draw();
+
+    ctx.globalCompositeOperation = 'destination-over';
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+    ctx = screenCtx;
+    current = needle;
+
+    const value = target;
+    out.toBlob(blob => {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = `toxicity-${value}.png`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }, 'image/png');
+  }
+
+  document.getElementById('export').addEventListener('click', exportPng);
   window.addEventListener('resize', resize);
   resize();
   setValue(target);
