@@ -148,6 +148,23 @@
     border-radius: 10px;
   }
 
+  textarea {
+    display: block;
+    width: 100%;
+    height: 64px;
+    margin-top: 6px;
+    padding: 8px 12px;
+    font: inherit;
+    font-size: 16px;
+    line-height: 22px;
+    color: inherit;
+    background: var(--bg);
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    resize: none;
+  }
+  label[for="comment"] + textarea { margin-bottom: 14px; }
+
   /* место под подсказку занято всегда, чтобы вёрстка не прыгала */
   .hint {
     min-height: 20px;
@@ -251,14 +268,16 @@
     list-style: none;
   }
   .item {
+    display: flex;
+    flex-direction: column;
     padding: 12px;
     border: 2px solid var(--border);
     border-radius: 14px;
   }
-  .item p { margin-top: 6px; font-size: 13px; color: var(--muted); }
+  .item p { margin-bottom: 10px; margin-top: 6px; font-size: 13px; color: var(--muted); }
   .item .delete {
     width: 100%;
-    margin-top: 10px;
+    margin-top: auto;
     color: var(--ink);
     background: transparent;
     border: 2px solid var(--border);
@@ -276,7 +295,14 @@
   .pager button { margin: 0; padding: 10px 16px; }
   .pager button:disabled { opacity: .3; cursor: default; }
 
+  .item .comment {
+    color: var(--ink);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
   input:focus-visible,
+  textarea:focus-visible,
   a:focus-visible,
   button:focus-visible { outline: 2px solid #7aa2ff; outline-offset: 3px; }
 
@@ -300,6 +326,17 @@
       max-width: calc((100vh - 24px) * 480 / 336);
     }
     .panel { width: 40%; margin: 0; }
+    .panel label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .hint { min-height: 0; }
+    textarea { height: 44px; }
+    label[for="comment"] + textarea { margin-bottom: 4px; }
+    .actions { margin-top: 8px; }
   }
 </style>
 </head>
@@ -322,8 +359,11 @@
 
   <div class="panel">
   <label for="name">Имя (необязательно)</label>
-  <input type="text" id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="от 3 до 16 символов" aria-describedby="hint">
+  <input type="text" id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Имя: от 3 до 16 символов" aria-describedby="hint">
   <div class="hint" id="hint" aria-live="polite"></div>
+
+  <label for="comment">Комментарий (необязательно)</label>
+  <textarea id="comment" rows="2" maxlength="200" autocomplete="off" placeholder="Комментарий"></textarea>
 
   <label for="level">Уровень токсичности (0–100)</label>
   <div class="controls">
@@ -658,7 +698,8 @@
   byId('save').addEventListener('click', () => {
     let message = `Сохранено: ${target}%`;
     try {
-      const items = [{ name: userName, value: target, time: Date.now() }, ...loadHistory()];
+      const comment = byId('comment').value.trim();
+      const items = [{ name: userName, value: target, comment, time: Date.now() }, ...loadHistory()];
       localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
       // сохранение без имени не стирает запомненное
       if (userName) localStorage.setItem(NAME_KEY, userName);
@@ -687,7 +728,7 @@
 
     // список читается заново: его могли изменить в другой вкладке
     const items = loadHistory();
-    const index = items.findIndex(e => e.time === entry.time && e.value === entry.value && e.name === entry.name);
+    const index = items.findIndex(e => e.time === entry.time && e.value === entry.value && e.name === entry.name && e.comment === entry.comment);
     if (index !== -1) items.splice(index, 1);
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
@@ -725,7 +766,15 @@
       remove.setAttribute('aria-label', `Удалить запись: ${caption.textContent}${entry.name ? ', ' + entry.name : ''}`);
       remove.addEventListener('click', () => deleteEntry(entry));
 
-      item.append(picture, caption, remove);
+      item.append(picture, caption);
+      // у старых записей комментария нет
+      if (typeof entry.comment === 'string' && entry.comment) {
+        const comment = document.createElement('p');
+        comment.className = 'comment';
+        comment.textContent = entry.comment;
+        item.append(comment);
+      }
+      item.append(remove);
       return item;
     }));
 
