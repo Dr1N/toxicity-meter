@@ -202,13 +202,86 @@
   .theme-toggle.is-dark .moon { display: none; }
   .theme-toggle.is-dark .sun { display: block; }
 
+  [hidden] { display: none !important; }
+
+  .actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+  }
+  .actions button { flex: 1; margin: 0; padding: 10px 12px; border: 2px solid var(--ink); }
+  #export { color: var(--ink); background: var(--bg); }
+  #export:hover { background: var(--disc); }
+
+  .status { min-height: 20px; margin-top: 4px; font-size: 13px; color: var(--muted); }
+
+  .nav {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    display: flex;
+    align-items: center;
+    height: 44px;
+    padding: 0 16px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+    text-decoration: none;
+    border: 2px solid var(--border);
+    border-radius: 22px;
+  }
+  .nav:hover { background: var(--disc); }
+
+  .history {
+    align-self: flex-start;
+    width: 100%;
+    max-width: 960px;
+    padding-top: 56px;
+    text-align: center;
+  }
+  .history h1 { margin: 8px 0 4px; font-size: 24px; }
+  .note { font-size: 13px; color: var(--muted); }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+    list-style: none;
+  }
+  .item {
+    padding: 12px;
+    border: 2px solid var(--border);
+    border-radius: 14px;
+  }
+  .item p { margin-top: 6px; font-size: 13px; color: var(--muted); }
+  .item .delete {
+    width: 100%;
+    margin-top: 10px;
+    color: var(--ink);
+    background: transparent;
+    border: 2px solid var(--border);
+  }
+  .item .delete:hover { color: #fff; background: #d0101f; border-color: #d0101f; }
+
+  .pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin: 16px 0;
+    font-size: 14px;
+  }
+  .pager button { margin: 0; padding: 10px 16px; }
+  .pager button:disabled { opacity: .3; cursor: default; }
+
   input:focus-visible,
+  a:focus-visible,
   button:focus-visible { outline: 2px solid #7aa2ff; outline-offset: 3px; }
 
   /* телефон вертикально */
   @media (max-width: 480px) {
     body { padding: 12px; }
-    #export { width: 100%; }
   }
 
   /* телефон горизонтально: индикатор слева, управление справа */
@@ -226,7 +299,6 @@
       max-width: calc((100vh - 24px) * 480 / 336);
     }
     .panel { width: 40%; margin: 0; }
-    #export { width: 100%; }
   }
 </style>
 </head>
@@ -242,7 +314,9 @@
   </svg>
 </button>
 
-<main class="card">
+<a class="nav" id="nav" href="#history">История</a>
+
+<main class="card" id="home">
   <canvas id="gauge" role="img" aria-label="Toxicity gauge"></canvas>
 
   <div class="panel">
@@ -256,14 +330,30 @@
     <input type="number" id="level" min="0" max="100" value="25">
   </div>
 
-  <button type="button" id="export">Скачать PNG</button>
+  <div class="actions">
+    <button type="button" id="save">Сохранить</button>
+    <button type="button" id="export">Скачать PNG</button>
+  </div>
+  <div class="status" id="status" aria-live="polite"></div>
   </div>
 </main>
+
+<section class="history" id="history" hidden>
+  <h1>История</h1>
+  <p class="note">Хранится только в этом браузере</p>
+  <p class="note" id="empty" hidden>Пока нет сохранённых результатов.</p>
+  <ul class="grid" id="list"></ul>
+  <nav class="pager" id="pager" aria-label="Страницы истории" hidden>
+    <button type="button" id="prev" aria-label="Предыдущая страница">←</button>
+    <span id="pageInfo"></span>
+    <button type="button" id="next" aria-label="Следующая страница">→</button>
+  </nav>
+</section>
 
 <script>
 (() => {
   const canvas = document.getElementById('gauge');
-  let ctx = canvas.getContext('2d');   // при экспорте временно подменяется
+  let ctx = canvas.getContext('2d');   // renderTo временно подменяет
   const slider = document.getElementById('slider');
   const field = document.getElementById('level');
   const nameField = document.getElementById('name');
@@ -472,6 +562,16 @@
     draw();
   }
 
+  // рисует манометр с заданными значением и именем в любой холст
+  function renderTo(context, value, name) {
+    const saved = { ctx, current, userName };
+    ctx = context;
+    current = value;
+    userName = name;
+    draw();
+    ({ ctx, current, userName } = saved);
+  }
+
   // экспорт: отдельный холст шириной 1920 с фоном текущей темы и стрелкой на выбранном значении
   function exportPng() {
     const out = document.createElement('canvas');
@@ -479,19 +579,13 @@
     out.width = WIDTH * scale;
     out.height = (userName ? HEIGHT : HEIGHT_NO_NAME) * scale;
 
-    const screenCtx = ctx;
-    const needle = current;
-    ctx = out.getContext('2d');
-    ctx.scale(scale, scale);
-    current = target;   // даже если стрелка ещё в движении
-    draw();
+    const context = out.getContext('2d');
+    context.scale(scale, scale);
+    renderTo(context, target, userName);   // стрелка на выбранном значении, даже если ещё движется
 
-    ctx.globalCompositeOperation = 'destination-over';
-    ctx.fillStyle = theme.bg;
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-    ctx = screenCtx;
-    current = needle;
+    context.globalCompositeOperation = 'destination-over';
+    context.fillStyle = theme.bg;
+    context.fillRect(0, 0, WIDTH, HEIGHT);
 
     // символы, недопустимые в имени файла, заменяются
     const safeName = userName.replace(/[\\/:*?"<>|\s]+/g, '_');
@@ -521,6 +615,7 @@
     readTheme();
     document.querySelectorAll('meta[name="theme-color"]').forEach(meta => { meta.content = theme.bg; });
     draw();
+    drawCards();
   }
 
   themeButton.addEventListener('click', () => {
@@ -539,11 +634,131 @@
   // смена темы в системе применяется без перезагрузки
   systemDark.addEventListener('change', applyTheme);
 
+  // ---------- история ----------
+  const STORAGE_KEY = 'toxicity-meter:history';
+  const PER_PAGE = 20;
+  const byId = id => document.getElementById(id);
+  const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
+  let page = 1;
+
+  // новые записи в начале списка; повреждённые данные пропускаются
+  function loadHistory() {
+    try {
+      const data = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (!Array.isArray(data)) return [];
+      return data.filter(e => e && Number.isFinite(e.value) && Number.isFinite(e.time) && typeof e.name === 'string');
+    } catch (e) {
+      return [];
+    }
+  }
+
+  let statusTimer;
+  byId('save').addEventListener('click', () => {
+    let message = `Сохранено: ${target}%`;
+    try {
+      const items = [{ name: userName, value: target, time: Date.now() }, ...loadHistory()];
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    } catch (e) {
+      message = 'Не удалось сохранить: браузер запрещает или переполнил хранилище';
+    }
+    byId('status').textContent = message;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => { byId('status').textContent = ''; }, 3000);
+  });
+
+  function drawCards() {
+    for (const card of document.querySelectorAll('#list canvas')) {
+      const scale = card.clientWidth / WIDTH * (window.devicePixelRatio || 1);
+      card.width = Math.round(WIDTH * scale);
+      card.height = Math.round(HEIGHT * scale);
+      const context = card.getContext('2d');
+      context.setTransform(scale, 0, 0, scale, 0, 0);
+      renderTo(context, Number(card.dataset.value), card.dataset.name);
+    }
+  }
+
+  function deleteEntry(entry) {
+    const who = entry.name ? ` (${entry.name})` : '';
+    if (!confirm(`Удалить запись ${entry.value}%${who} от ${dateFormat.format(entry.time)}?`)) return;
+
+    // список читается заново: его могли изменить в другой вкладке
+    const items = loadHistory();
+    const index = items.findIndex(e => e.time === entry.time && e.value === entry.value && e.name === entry.name);
+    if (index !== -1) items.splice(index, 1);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+    } catch (e) {
+      alert('Не удалось удалить: браузер запрещает запись в хранилище');
+      return;
+    }
+    showHistory();
+    // если удалена последняя запись на странице, адрес переходит на предыдущую
+    window.history.replaceState(null, '', page > 1 ? `#history/${page}` : '#history');
+  }
+
+  function showHistory() {
+    const items = loadHistory();
+    const pages = Math.max(1, Math.ceil(items.length / PER_PAGE));
+    page = Math.min(Math.max(1, page), pages);
+
+    byId('list').replaceChildren(...items.slice((page - 1) * PER_PAGE, page * PER_PAGE).map(entry => {
+      const item = document.createElement('li');
+      item.className = 'item';
+
+      const picture = document.createElement('canvas');
+      picture.dataset.value = entry.value;
+      picture.dataset.name = entry.name;
+      picture.setAttribute('role', 'img');
+      picture.setAttribute('aria-label', `Toxicity: ${entry.value}%${entry.name ? ', ' + entry.name : ''}`);
+
+      const caption = document.createElement('p');
+      caption.textContent = `${entry.value}% · ${dateFormat.format(entry.time)}`;
+
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'delete';
+      remove.textContent = 'Удалить';
+      remove.setAttribute('aria-label', `Удалить запись: ${caption.textContent}${entry.name ? ', ' + entry.name : ''}`);
+      remove.addEventListener('click', () => deleteEntry(entry));
+
+      item.append(picture, caption, remove);
+      return item;
+    }));
+
+    byId('empty').hidden = items.length > 0;
+    byId('pager').hidden = pages === 1;
+    byId('pageInfo').textContent = `${page} из ${pages}`;
+    byId('prev').disabled = page === 1;
+    byId('next').disabled = page === pages;
+    drawCards();
+  }
+
+  byId('prev').addEventListener('click', () => { location.hash = `history/${page - 1}`; });
+  byId('next').addEventListener('click', () => { location.hash = `history/${page + 1}`; });
+
+  // адрес #history или #history/2 открывает историю, всё остальное — манометр
+  function route() {
+    const match = location.hash.match(/^#history(?:\/(\d+))?$/);
+    byId('home').hidden = Boolean(match);
+    byId('history').hidden = !match;
+    byId('nav').href = match ? '#' : '#history';
+    byId('nav').textContent = match ? '← Манометр' : 'История';
+    if (match) {
+      page = Number(match[1] || 1);
+      showHistory();
+      window.scrollTo(0, 0);
+    }
+  }
+
+  window.addEventListener('hashchange', route);
+  window.addEventListener('resize', drawCards);
+
   // следим за размером самого холста: поворот экрана, смена раскладки
   new ResizeObserver(resize).observe(canvas);
   applyTheme();
   resize();
   setValue(target);
+  route();
 })();
 </script>
 </body>
