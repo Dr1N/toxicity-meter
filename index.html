@@ -6,6 +6,12 @@
 <title>Toxicity Meter</title>
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#121317" media="(prefers-color-scheme: dark)">
+<script>
+  try {
+    const saved = localStorage.getItem('theme');
+    if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+  } catch (e) {}
+</script>
 <style>
   :root {
     color-scheme: light dark;
@@ -17,8 +23,10 @@
     --hover: #333333;
   }
 
+  /* системная тема, если пользователь не выбрал светлую вручную */
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
       --bg: #121317;
       --ink: #f2f2f2;
       --muted: #a0a3ad;
@@ -26,6 +34,19 @@
       --border: #3a3d47;
       --hover: #cfd0d4;
     }
+  }
+
+  :root[data-theme="light"] { color-scheme: light; }
+
+  /* тёмная тема, выбранная вручную */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #121317;
+    --ink: #f2f2f2;
+    --muted: #a0a3ad;
+    --disc: #2b2d35;
+    --border: #3a3d47;
+    --hover: #cfd0d4;
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -51,12 +72,12 @@
   canvas {
     display: block;
     width: 100%;
-    aspect-ratio: 480 / 300;
+    aspect-ratio: 480 / 336;
   }
 
   .panel {
     max-width: 420px;
-    margin: 20px auto 0;
+    margin: 8px auto 0;
   }
 
   label {
@@ -112,6 +133,28 @@
     border: 6px solid var(--ink);
   }
 
+  input[type="text"] {
+    width: 100%;
+    height: 44px;
+    margin-top: 6px;
+    padding: 0 12px;
+    font: inherit;
+    font-size: 18px;
+    text-align: center;
+    color: inherit;
+    background: var(--bg);
+    border: 2px solid var(--border);
+    border-radius: 10px;
+  }
+
+  /* место под подсказку занято всегда, чтобы вёрстка не прыгала */
+  .hint {
+    min-height: 20px;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--muted);
+  }
+
   input[type="number"] {
     width: 84px;
     height: 44px;
@@ -139,13 +182,33 @@
   }
   button:hover { background: var(--hover); }
 
+  .theme-toggle {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    color: var(--ink);
+    background: var(--bg);
+    border: 2px solid var(--border);
+    border-radius: 50%;
+  }
+  .theme-toggle:hover { background: var(--disc); }
+  .theme-toggle .sun,
+  .theme-toggle.is-dark .moon { display: none; }
+  .theme-toggle.is-dark .sun { display: block; }
+
   input:focus-visible,
   button:focus-visible { outline: 2px solid #7aa2ff; outline-offset: 3px; }
 
   /* телефон вертикально */
   @media (max-width: 480px) {
     body { padding: 12px; }
-    button { width: 100%; }
+    #export { width: 100%; }
   }
 
   /* телефон горизонтально: индикатор слева, управление справа */
@@ -160,19 +223,33 @@
     canvas {
       flex: 1;
       min-width: 0;
-      max-width: calc((100vh - 24px) * 1.6);
+      max-width: calc((100vh - 24px) * 480 / 336);
     }
     .panel { width: 40%; margin: 0; }
-    button { width: 100%; }
+    #export { width: 100%; }
   }
 </style>
 </head>
 <body>
 
+<button type="button" class="theme-toggle" id="theme">
+  <svg class="moon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M21 14.5A9 9 0 0 1 9.5 3a9 9 0 1 0 11.5 11.5z"/>
+  </svg>
+  <svg class="sun" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="4.5" fill="currentColor"/>
+    <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+  </svg>
+</button>
+
 <main class="card">
   <canvas id="gauge" role="img" aria-label="Toxicity gauge"></canvas>
 
   <div class="panel">
+  <label for="name">Имя (необязательно)</label>
+  <input type="text" id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="от 3 до 16 символов" aria-describedby="hint">
+  <div class="hint" id="hint" aria-live="polite"></div>
+
   <label for="level">Уровень токсичности (0–100)</label>
   <div class="controls">
     <input type="range" id="slider" min="0" max="100" value="25" aria-label="Ползунок уровня">
@@ -189,10 +266,16 @@
   let ctx = canvas.getContext('2d');   // при экспорте временно подменяется
   const slider = document.getElementById('slider');
   const field = document.getElementById('level');
+  const nameField = document.getElementById('name');
+  const hint = document.getElementById('hint');
 
-  // Все координаты заданы в системе 480x300, дальше масштабируются под экран
+  // Все координаты заданы в системе 480x336, дальше масштабируются под экран
   const WIDTH = 480;
-  const HEIGHT = 300;
+  const HEIGHT = 336;
+  const HEIGHT_NO_NAME = 300;   // высота экспорта, когда имени нет
+  const NAME_MIN = 3;
+  const NAME_SIZE = 30;
+  const NAME_MAX_WIDTH = 440;
   const CX = 240;
   const CY = 215;
   const RADIUS = 170;
@@ -207,6 +290,7 @@
     { from: 200 / 3, to: 100,     color: '#e80c1c', label: 'HIGH',   labelAt: 86 }
   ];
 
+  let userName = '';   // пусто — имя не рисуется
   let target = 25;     // выбранное значение
   let current = 0;     // положение стрелки
   let velocity = 0;
@@ -273,6 +357,16 @@
 
     ctx.font = `900 46px ${FONT}`;
     ctx.fillText('TOXICITY', CX, 262);
+
+    if (userName) drawName();
+  }
+
+  function drawName() {
+    ctx.font = `700 ${NAME_SIZE}px ${FONT}`;
+    // широкие буквы (WWW, ЩЩЩ) не должны выходить за края: уменьшаем кегль
+    const width = ctx.measureText(userName).width;
+    if (width > NAME_MAX_WIDTH) ctx.font = `700 ${NAME_SIZE * NAME_MAX_WIDTH / width}px ${FONT}`;
+    ctx.fillText(userName, CX, 310);
   }
 
   function drawNeedle() {
@@ -337,13 +431,27 @@
     }
   }
 
+  function describe() {
+    const who = userName ? `, ${userName}` : '';
+    canvas.setAttribute('aria-label', `Toxicity: ${target}%, ${zoneOf(target).label}${who}`);
+  }
+
   function setValue(value, source) {
     target = Math.min(100, Math.max(0, value));
     if (source !== slider) slider.value = target;
     if (source !== field) field.value = target;
-    canvas.setAttribute('aria-label', `Toxicity: ${target}%, ${zoneOf(target).label}`);
+    describe();
     if (frame === null) frame = requestAnimationFrame(animate);
   }
+
+  nameField.addEventListener('input', () => {
+    const value = nameField.value.trim();
+    const length = [...value].length;
+    userName = length >= NAME_MIN ? value : '';
+    hint.textContent = length > 0 && length < NAME_MIN ? `Минимум ${NAME_MIN} символа` : '';
+    describe();
+    draw();
+  });
 
   slider.addEventListener('input', () => setValue(Number(slider.value), slider));
 
@@ -364,12 +472,12 @@
     draw();
   }
 
-  // экспорт: отдельный холст 1920x1200 с фоном текущей темы и стрелкой на выбранном значении
+  // экспорт: отдельный холст шириной 1920 с фоном текущей темы и стрелкой на выбранном значении
   function exportPng() {
     const out = document.createElement('canvas');
     const scale = 4;
     out.width = WIDTH * scale;
-    out.height = HEIGHT * scale;
+    out.height = (userName ? HEIGHT : HEIGHT_NO_NAME) * scale;
 
     const screenCtx = ctx;
     const needle = current;
@@ -385,26 +493,55 @@
     ctx = screenCtx;
     current = needle;
 
-    const value = target;
+    // символы, недопустимые в имени файла, заменяются
+    const safeName = userName.replace(/[\\/:*?"<>|\s]+/g, '_');
+    const fileName = ['toxicity', safeName, target].filter(part => part !== '').join('-') + '.png';
     out.toBlob(blob => {
       const link = document.createElement('a');
       link.href = URL.createObjectURL(blob);
-      link.download = `toxicity-${value}.png`;
+      link.download = fileName;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     }, 'image/png');
   }
 
   document.getElementById('export').addEventListener('click', exportPng);
-  // смена темы в системе применяется без перезагрузки
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  const root = document.documentElement;
+  const systemDark = matchMedia('(prefers-color-scheme: dark)');
+  const themeButton = document.getElementById('theme');
+  const isDark = () => root.dataset.theme ? root.dataset.theme === 'dark' : systemDark.matches;
+
+  // перерисовывает всё, что не обновляется средствами CSS
+  function applyTheme() {
+    const dark = isDark();
+    const title = dark ? 'Включить светлую тему' : 'Включить тёмную тему';
+    themeButton.classList.toggle('is-dark', dark);
+    themeButton.title = title;
+    themeButton.setAttribute('aria-label', title);
     readTheme();
+    document.querySelectorAll('meta[name="theme-color"]').forEach(meta => { meta.content = theme.bg; });
     draw();
+  }
+
+  themeButton.addEventListener('click', () => {
+    const next = isDark() ? 'light' : 'dark';
+    // выбор, совпадающий с системным, снимает ручной режим: страница снова следует за системой
+    const manual = next !== (systemDark.matches ? 'dark' : 'light');
+    if (manual) root.dataset.theme = next;
+    else delete root.dataset.theme;
+    try {
+      if (manual) localStorage.setItem('theme', next);
+      else localStorage.removeItem('theme');
+    } catch (e) {}
+    applyTheme();
   });
+
+  // смена темы в системе применяется без перезагрузки
+  systemDark.addEventListener('change', applyTheme);
 
   // следим за размером самого холста: поворот экрана, смена раскладки
   new ResizeObserver(resize).observe(canvas);
-  readTheme();
+  applyTheme();
   resize();
   setValue(target);
 })();
