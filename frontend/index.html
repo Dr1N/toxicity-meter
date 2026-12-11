@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Toxicity Meter</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath fill='%2355f20c' d='M32 42H1A31 31 0 0 1 16.5 15.15Z'/%3E%3Cpath fill='%23fdc010' d='M32 42L16.5 15.15A31 31 0 0 1 47.5 15.15Z'/%3E%3Cpath fill='%23e80c1c' d='M32 42L47.5 15.15A31 31 0 0 1 63 42Z'/%3E%3Cpath fill='%23fff' d='M16 42A16 16 0 0 1 48 42Z'/%3E%3Cpath stroke='%23fff' stroke-width='9' stroke-linecap='round' d='M32 42L50 24'/%3E%3Cpath stroke='%230b0b0b' stroke-width='5' stroke-linecap='round' d='M32 42L50 24'/%3E%3Ccircle cx='32' cy='42' r='7' fill='%23fff' stroke='%230b0b0b' stroke-width='5'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121317" media="(prefers-color-scheme: dark)">
+<script>
+  try {
+    const saved = localStorage.getItem('theme');
+    if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+  } catch (e) {}
+</script>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #ffffff;
+    --ink: #0b0b0b;
+    --muted: #666666;
+    --disc: #e2e2e2;
+    --border: #e2e2e2;
+    --hover: #333333;
+  }
+
+  /* системная тема, если пользователь не выбрал светлую вручную */
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #121317;
+      --ink: #f2f2f2;
+      --muted: #a0a3ad;
+      --disc: #2b2d35;
+      --border: #3a3d47;
+      --hover: #cfd0d4;
+    }
+  }
+
+  :root[data-theme="light"] { color-scheme: light; }
+
+  /* тёмная тема, выбранная вручную */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #121317;
+    --ink: #f2f2f2;
+    --muted: #a0a3ad;
+    --disc: #2b2d35;
+    --border: #3a3d47;
+    --hover: #cfd0d4;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    font-family: "Segoe UI", Roboto, Arial, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+  }
+
+  .card {
+    width: 100%;
+    max-width: 640px;
+    text-align: center;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    aspect-ratio: 480 / 336;
+  }
+
+  .panel {
+    max-width: 420px;
+    margin: 8px auto 0;
+  }
+
+  label {
+    display: block;
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 10px;
+  }
+
+  /* сам input высокий, чтобы по нему было легко попасть пальцем */
+  input[type="range"] {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 8px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #55f20c 33.3%, #fdc010 33.3% 66.6%, #e80c1c 66.6%);
+  }
+
+  input[type="range"]::-moz-range-track {
+    height: 8px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, #55f20c 33.3%, #fdc010 33.3% 66.6%, #e80c1c 66.6%);
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 28px;
+    height: 28px;
+    margin-top: -10px;
+    border-radius: 50%;
+    background: var(--bg);
+    border: 6px solid var(--ink);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--bg);
+    border: 6px solid var(--ink);
+  }
+
+  input[type="text"] {
+    width: 100%;
+    height: 44px;
+    margin-top: 6px;
+    padding: 0 12px;
+    font: inherit;
+    font-size: 18px;
+    text-align: center;
+    color: inherit;
+    background: var(--bg);
+    border: 2px solid var(--border);
+    border-radius: 10px;
+  }
+
+  textarea {
+    display: block;
+    width: 100%;
+    height: 64px;
+    margin-top: 6px;
+    padding: 8px 12px;
+    font: inherit;
+    font-size: 16px;
+    line-height: 22px;
+    color: inherit;
+    background: var(--bg);
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    resize: none;
+  }
+  label[for="comment"] + textarea { margin-bottom: 14px; }
+
+  /* место под подсказку занято всегда, чтобы вёрстка не прыгала */
+  .hint {
+    min-height: 20px;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--muted);
+  }
+
+  input[type="number"] {
+    width: 84px;
+    height: 44px;
+    padding: 0 10px;
+    font: inherit;
+    font-size: 18px;
+    text-align: center;
+    color: inherit;
+    background: var(--bg);
+    border: 2px solid var(--border);
+    border-radius: 10px;
+  }
+
+  button {
+    min-height: 44px;
+    margin-top: 20px;
+    padding: 10px 24px;
+    font: inherit;
+    font-weight: 700;
+    color: var(--bg);
+    background: var(--ink);
+    border: 0;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  button:hover { background: var(--hover); }
+
+  .theme-toggle {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: 0;
+    padding: 0;
+    color: var(--ink);
+    background: var(--bg);
+    border: 2px solid var(--border);
+    border-radius: 50%;
+  }
+  .theme-toggle:hover { background: var(--disc); }
+  .theme-toggle .sun,
+  .theme-toggle.is-dark .moon { display: none; }
+  .theme-toggle.is-dark .sun { display: block; }
+
+  [hidden] { display: none !important; }
+
+  .actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+  }
+  .actions button { flex: 1; margin: 0; padding: 10px 12px; border: 2px solid var(--ink); }
+  #export { color: var(--ink); background: var(--bg); }
+  #export:hover { background: var(--disc); }
+
+  .status { min-height: 20px; margin-top: 4px; font-size: 13px; color: var(--muted); }
+
+  .nav {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    display: flex;
+    align-items: center;
+    height: 44px;
+    padding: 0 16px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--ink);
+    text-decoration: none;
+    border: 2px solid var(--border);
+    border-radius: 22px;
+  }
+  .nav:hover { background: var(--disc); }
+
+  .history {
+    align-self: flex-start;
+    width: 100%;
+    max-width: 960px;
+    padding-top: 56px;
+    text-align: center;
+  }
+  .history h1 { margin: 8px 0 4px; font-size: 24px; }
+  .note { font-size: 13px; color: var(--muted); }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+    list-style: none;
+  }
+  .item {
+    display: flex;
+    flex-direction: column;
+    padding: 12px;
+    border: 2px solid var(--border);
+    border-radius: 14px;
+  }
+  .item p { margin-bottom: 10px; margin-top: 6px; font-size: 13px; color: var(--muted); }
+  .item .delete {
+    width: 100%;
+    margin-top: auto;
+    color: var(--ink);
+    background: transparent;
+    border: 2px solid var(--border);
+  }
+  .item .delete:hover { color: #fff; background: #d0101f; border-color: #d0101f; }
+
+  .pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin: 16px 0;
+    font-size: 14px;
+  }
+  .pager button { margin: 0; padding: 10px 16px; }
+  .pager button:disabled { opacity: .3; cursor: default; }
+
+  .item .comment {
+    color: var(--ink);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  input:focus-visible,
+  textarea:focus-visible,
+  a:focus-visible,
+  button:focus-visible { outline: 2px solid #7aa2ff; outline-offset: 3px; }
+
+  /* телефон вертикально */
+  @media (max-width: 480px) {
+    body { padding: 12px; }
+  }
+
+  /* телефон горизонтально: индикатор слева, управление справа */
+  @media (orientation: landscape) and (max-height: 500px) {
+    body { padding: 12px; }
+    .card {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      max-width: 900px;
+    }
+    canvas {
+      flex: 1;
+      min-width: 0;
+      max-width: calc((100vh - 24px) * 480 / 336);
+    }
+    .panel { width: 40%; margin: 0; }
+    .panel label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .hint { min-height: 0; }
+    textarea { height: 44px; }
+    label[for="comment"] + textarea { margin-bottom: 4px; }
+    .actions { margin-top: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<button type="button" class="theme-toggle" id="theme">
+  <svg class="moon" width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M21 14.5A9 9 0 0 1 9.5 3a9 9 0 1 0 11.5 11.5z"/>
+  </svg>
+  <svg class="sun" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="4.5" fill="currentColor"/>
+    <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+  </svg>
+</button>
+
+<a class="nav" id="nav" href="#history">История</a>
+
+<main class="card" id="home">
+  <canvas id="gauge" role="img" aria-label="Toxicity gauge"></canvas>
+
+  <div class="panel">
+  <label for="name">Имя (необязательно)</label>
+  <input type="text" id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Имя: от 3 до 16 символов" aria-describedby="hint">
+  <div class="hint" id="hint" aria-live="polite"></div>
+
+  <label for="comment">Комментарий (необязательно)</label>
+  <textarea id="comment" rows="2" maxlength="200" autocomplete="off" placeholder="Комментарий"></textarea>
+
+  <label for="level">Уровень токсичности (0–100)</label>
+  <div class="controls">
+    <input type="range" id="slider" min="0" max="100" value="25" aria-label="Ползунок уровня">
+    <input type="number" id="level" min="0" max="100" value="25">
+  </div>
+
+  <div class="actions">
+    <button type="button" id="save">Сохранить</button>
+    <button type="button" id="export">Скачать PNG</button>
+  </div>
+  <div class="status" id="status" aria-live="polite">Сохранённое увидят все посетители</div>
+  </div>
+</main>
+
+<section class="history" id="history" hidden>
+  <h1>История</h1>
+  <p class="note">Общая история: результаты видят все посетители. Удалить можно только записи, сохранённые в этом браузере.</p>
+  <p class="note" id="state" role="status"></p>
+  <button type="button" id="retry" hidden>Повторить</button>
+  <ul class="grid" id="list"></ul>
+  <nav class="pager" id="pager" aria-label="Страницы истории" hidden>
+    <button type="button" id="prev" aria-label="Предыдущая страница">←</button>
+    <span id="pageInfo"></span>
+    <button type="button" id="next" aria-label="Следующая страница">→</button>
+  </nav>
+</section>
+
+<script src="config.js"></script>
+<script>
+(() => {
+  const canvas = document.getElementById('gauge');
+  let ctx = canvas.getContext('2d');   // renderTo временно подменяет
+  const slider = document.getElementById('slider');
+  const field = document.getElementById('level');
+  const nameField = document.getElementById('name');
+  const hint = document.getElementById('hint');
+
+  // Все координаты заданы в системе 480x336, дальше масштабируются под экран
+  const WIDTH = 480;
+  const HEIGHT = 336;
+  const HEIGHT_NO_NAME = 300;   // высота экспорта, когда имени нет
+  const NAME_MIN = 3;
+  const NAME_SIZE = 30;
+  const NAME_MAX_WIDTH = 440;
+  const CX = 240;
+  const CY = 215;
+  const RADIUS = 170;
+  const START = Math.PI;   // левый край полукруга
+  const SWEEP = Math.PI;   // шкала на 180°
+  const FONT = '"Roboto", "Segoe UI", Arial, sans-serif';
+
+  // три равных сектора; labelAt — место подписи на дуге (в единицах шкалы)
+  const ZONES = [
+    { from: 0,       to: 100 / 3, color: '#55f20c', label: 'LOW',    labelAt: 14 },
+    { from: 100 / 3, to: 200 / 3, color: '#fdc010', label: 'MEDIUM', labelAt: 50 },
+    { from: 200 / 3, to: 100,     color: '#e80c1c', label: 'HIGH',   labelAt: 86 }
+  ];
+
+  let userName = '';   // пусто — имя не рисуется
+  let target = 25;     // выбранное значение
+  let current = 0;     // положение стрелки
+  let velocity = 0;
+  let frame = null;
+  let lastTime = null;
+
+  // цвета темы читаются из CSS-переменных
+  let theme;
+  function readTheme() {
+    const css = getComputedStyle(document.documentElement);
+    const get = name => css.getPropertyValue(name).trim();
+    theme = { bg: get('--bg'), ink: get('--ink'), disc: get('--disc') };
+  }
+
+  const toAngle = v => START + (v / 100) * SWEEP;
+  const zoneOf = v => ZONES.find(z => v <= z.to) || ZONES[ZONES.length - 1];
+
+  function halfDisc(r, color) {
+    ctx.beginPath();
+    ctx.moveTo(CX, CY);
+    ctx.arc(CX, CY, r, START, START + SWEEP);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  function drawDial() {
+    for (const z of ZONES) {
+      ctx.beginPath();
+      ctx.moveTo(CX, CY);
+      ctx.arc(CX, CY, RADIUS, toAngle(z.from), toAngle(z.to));
+      ctx.closePath();
+      ctx.fillStyle = z.color;
+      ctx.fill();
+    }
+    halfDisc(96, theme.bg);
+    halfDisc(86, theme.disc);
+  }
+
+  // подпись, изогнутая по дуге: каждая буква ставится и поворачивается отдельно
+  function arcText(str, angle, r) {
+    const spacing = 1.5;
+    const widths = [...str].map(ch => ctx.measureText(ch).width + spacing);
+    let a = angle - widths.reduce((sum, w) => sum + w, 0) / r / 2;
+
+    [...str].forEach((ch, i) => {
+      a += widths[i] / r / 2;
+      ctx.save();
+      ctx.translate(CX + Math.cos(a) * r, CY + Math.sin(a) * r);
+      ctx.rotate(a + Math.PI / 2);
+      ctx.fillText(ch, 0, 0);
+      ctx.restore();
+      a += widths[i] / r / 2;
+    });
+  }
+
+  function drawLabels() {
+    ctx.fillStyle = theme.ink;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.font = `800 22px ${FONT}`;
+    for (const z of ZONES) arcText(z.label, toAngle(z.labelAt), RADIUS + 20);
+
+    ctx.font = `900 46px ${FONT}`;
+    ctx.fillText('TOXICITY', CX, 262);
+
+    if (userName) drawName();
+  }
+
+  function drawName() {
+    ctx.font = `700 ${NAME_SIZE}px ${FONT}`;
+    // широкие буквы (WWW, ЩЩЩ) не должны выходить за края: уменьшаем кегль
+    const width = ctx.measureText(userName).width;
+    if (width > NAME_MAX_WIDTH) ctx.font = `700 ${NAME_SIZE * NAME_MAX_WIDTH / width}px ${FONT}`;
+    ctx.fillText(userName, CX, 310);
+  }
+
+  function drawNeedle() {
+    ctx.save();
+    ctx.translate(CX, CY);
+    ctx.rotate(toAngle(current));
+    ctx.fillStyle = theme.ink;
+
+    // клиновидная стрелка со скруглённым кончиком
+    ctx.beginPath();
+    ctx.moveTo(0, -9);
+    ctx.lineTo(132, -2.5);
+    ctx.arc(132, 0, 2.5, -Math.PI / 2, Math.PI / 2);
+    ctx.lineTo(0, 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // кольцо на оси
+    ctx.beginPath();
+    ctx.arc(CX, CY, 13, 0, Math.PI * 2);
+    ctx.fillStyle = theme.bg;
+    ctx.fill();
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = theme.ink;
+    ctx.stroke();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, WIDTH, HEIGHT);
+    drawDial();
+    drawLabels();
+    drawNeedle();
+  }
+
+  // Пружинная анимация: стрелка слегка «перелетает» цель, как у настоящего манометра
+  function animate(time) {
+    const dt = lastTime === null ? 1 / 60 : Math.min((time - lastTime) / 1000, 0.05);
+    lastTime = time;
+
+    velocity += ((target - current) * 90 - velocity * 12) * dt;
+    current += velocity * dt;
+
+    // механические упоры по краям шкалы
+    if (current < -2 || current > 102) {
+      current = Math.min(102, Math.max(-2, current));
+      velocity *= -0.3;
+    }
+
+    const settled = Math.abs(target - current) < 0.05 && Math.abs(velocity) < 0.05;
+    if (settled) {
+      current = target;
+      velocity = 0;
+    }
+    draw();
+
+    if (settled) {
+      frame = null;
+      lastTime = null;
+    } else {
+      frame = requestAnimationFrame(animate);
+    }
+  }
+
+  function describe() {
+    const who = userName ? `, ${userName}` : '';
+    canvas.setAttribute('aria-label', `Toxicity: ${target}%, ${zoneOf(target).label}${who}`);
+  }
+
+  function setValue(value, source) {
+    target = Math.min(100, Math.max(0, value));
+    if (source !== slider) slider.value = target;
+    if (source !== field) field.value = target;
+    describe();
+    if (frame === null) frame = requestAnimationFrame(animate);
+  }
+
+  nameField.addEventListener('input', () => {
+    const value = nameField.value.trim();
+    const length = [...value].length;
+    userName = length >= NAME_MIN ? value : '';
+    hint.textContent = length > 0 && length < NAME_MIN ? `Минимум ${NAME_MIN} символа` : '';
+    describe();
+    draw();
+  });
+
+  slider.addEventListener('input', () => setValue(Number(slider.value), slider));
+
+  field.addEventListener('input', () => {
+    // пустое поле во время набора не сбрасывает стрелку
+    if (field.value !== '') setValue(Number(field.value), field);
+  });
+
+  // после ухода из поля приводим введённое к допустимому диапазону
+  field.addEventListener('change', () => { field.value = target; });
+
+  // чёткая картинка на HiDPI-экранах и при изменении размера
+  function resize() {
+    const scale = canvas.clientWidth / WIDTH * (window.devicePixelRatio || 1);
+    canvas.width = Math.round(WIDTH * scale);
+    canvas.height = Math.round(HEIGHT * scale);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    draw();
+  }
+
+  // рисует манометр с заданными значением и именем в любой холст
+  function renderTo(context, value, name) {
+    const saved = { ctx, current, userName };
+    ctx = context;
+    current = value;
+    userName = name;
+    draw();
+    ({ ctx, current, userName } = saved);
+  }
+
+  // экспорт: отдельный холст шириной 1920 с фоном текущей темы и стрелкой на выбранном значении
+  function exportPng() {
+    const out = document.createElement('canvas');
+    const scale = 4;
+    out.width = WIDTH * scale;
+    out.height = (userName ? HEIGHT : HEIGHT_NO_NAME) * scale;
+
+    const context = out.getContext('2d');
+    context.scale(scale, scale);
+    renderTo(context, target, userName);   // стрелка на выбранном значении, даже если ещё движется
+
+    context.globalCompositeOperation = 'destination-over';
+    context.fillStyle = theme.bg;
+    context.fillRect(0, 0, WIDTH, HEIGHT);
+
+    // символы, недопустимые в имени файла, заменяются
+    const safeName = userName.replace(/[\\/:*?"<>|\s]+/g, '_');
+    const fileName = ['toxicity', safeName, target].filter(part => part !== '').join('-') + '.png';
+    out.toBlob(blob => {
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(blob);
+      link.download = fileName;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }, 'image/png');
+  }
+
+  document.getElementById('export').addEventListener('click', exportPng);
+  const root = document.documentElement;
+  const systemDark = matchMedia('(prefers-color-scheme: dark)');
+  const themeButton = document.getElementById('theme');
+  const isDark = () => root.dataset.theme ? root.dataset.theme === 'dark' : systemDark.matches;
+
+  // перерисовывает всё, что не обновляется средствами CSS
+  function applyTheme() {
+    const dark = isDark();
+    const title = dark ? 'Включить светлую тему' : 'Включить тёмную тему';
+    themeButton.classList.toggle('is-dark', dark);
+    themeButton.title = title;
+    themeButton.setAttribute('aria-label', title);
+    readTheme();
+    document.querySelectorAll('meta[name="theme-color"]').forEach(meta => { meta.content = theme.bg; });
+    draw();
+    drawCards();
+  }
+
+  themeButton.addEventListener('click', () => {
+    const next = isDark() ? 'light' : 'dark';
+    // выбор, совпадающий с системным, снимает ручной режим: страница снова следует за системой
+    const manual = next !== (systemDark.matches ? 'dark' : 'light');
+    if (manual) root.dataset.theme = next;
+    else delete root.dataset.theme;
+    try {
+      if (manual) localStorage.setItem('theme', next);
+      else localStorage.removeItem('theme');
+    } catch (e) {}
+    applyTheme();
+  });
+
+  // смена темы в системе применяется без перезагрузки
+  systemDark.addEventListener('change', applyTheme);
+
+  // ---------- история (хранится на сервере и общая для всех) ----------
+  const NAME_KEY = 'toxicity-meter:name';     // последнее сохранённое имя
+  const OWNER_KEY = 'toxicity-meter:owner';   // секрет устройства для удаления своих записей
+  const API = String((window.APP_CONFIG && window.APP_CONFIG.apiUrl) || '').replace(/\/+$/, '');
+  const DEFAULT_STATUS = 'Сохранённое увидят все посетители';
+  const byId = id => document.getElementById(id);
+  const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
+  let page = 1;
+  let pages = 1;
+  let loadId = 0;       // отбрасывает ответы, устаревшие из-за быстрого листания
+  let deviceToken;
+
+  // сервер хранит только хэш секрета: по нему узнаёт «свои» записи и разрешает их удалять
+  function ownerToken() {
+    if (deviceToken) return deviceToken;
+    try { deviceToken = localStorage.getItem(OWNER_KEY); } catch (e) {}
+    if (!/^[0-9a-f]{48}$/.test(deviceToken || '')) {
+      const bytes = crypto.getRandomValues(new Uint8Array(24));
+      deviceToken = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+      try { localStorage.setItem(OWNER_KEY, deviceToken); } catch (e) {}
+    }
+    return deviceToken;
+  }
+
+  async function api(path, options = {}) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch(API + path, {
+        ...options,
+        signal: controller.signal,
+        headers: { 'X-Owner-Token': ownerToken(), ...(options.body ? { 'Content-Type': 'application/json' } : {}) }
+      });
+      if (response.status === 204) return null;
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `Ошибка сервера (${response.status})`);
+      return data;
+    } catch (error) {
+      if (error.name === 'AbortError') throw new Error('Сервер не отвечает, попробуйте позже');
+      if (error instanceof TypeError) throw new Error('Нет связи с сервером');
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // результат сохранения показывается 3 секунды, потом возвращается обычная подсказка
+  let statusTimer;
+  function flashStatus(message) {
+    byId('status').textContent = message;
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => { byId('status').textContent = DEFAULT_STATUS; }, 3000);
+  }
+
+  byId('save').addEventListener('click', async () => {
+    const button = byId('save');
+    if (button.disabled) return;
+    button.disabled = true;   // защита от двойного клика
+    try {
+      const saved = await api('/api/results', {
+        method: 'POST',
+        body: JSON.stringify({ name: userName, value: target, comment: byId('comment').value.trim() })
+      });
+      // имя запоминается только после успешного сохранения; без имени запомненное не стирается
+      if (userName) try { localStorage.setItem(NAME_KEY, userName); } catch (e) {}
+      flashStatus(`Сохранено: ${saved.value}%`);
+    } catch (error) {
+      flashStatus(`Не удалось сохранить: ${error.message}`);
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  function drawCards() {
+    for (const card of document.querySelectorAll('#list canvas')) {
+      const scale = card.clientWidth / WIDTH * (window.devicePixelRatio || 1);
+      card.width = Math.round(WIDTH * scale);
+      card.height = Math.round(HEIGHT * scale);
+      const context = card.getContext('2d');
+      context.setTransform(scale, 0, 0, scale, 0, 0);
+      renderTo(context, Number(card.dataset.value), card.dataset.name);
+    }
+  }
+
+  async function deleteEntry(entry) {
+    const who = entry.name ? ` (${entry.name})` : '';
+    if (!confirm(`Удалить запись ${entry.value}%${who} от ${dateFormat.format(new Date(entry.createdAt))}?`)) return;
+    try {
+      await api(`/api/results/${encodeURIComponent(entry.id)}`, { method: 'DELETE' });
+    } catch (error) {
+      alert(`Не удалось удалить: ${error.message}`);
+    }
+    showHistory();   // список перечитывается в любом случае: сервер сам вернёт допустимую страницу
+  }
+
+  function setState(text, retry = false) {
+    byId('state').textContent = text;
+    byId('state').hidden = !text;
+    byId('retry').hidden = !retry;
+  }
+
+  function renderEntry(entry) {
+    const item = document.createElement('li');
+    item.className = 'item';
+
+    const picture = document.createElement('canvas');
+    picture.dataset.value = entry.value;
+    picture.dataset.name = entry.name;
+    picture.setAttribute('role', 'img');
+    picture.setAttribute('aria-label', `Toxicity: ${entry.value}%${entry.name ? ', ' + entry.name : ''}`);
+
+    const caption = document.createElement('p');
+    caption.textContent = `${entry.value}% · ${dateFormat.format(new Date(entry.createdAt))}`;
+    item.append(picture, caption);
+
+    if (entry.comment) {
+      const comment = document.createElement('p');
+      comment.className = 'comment';
+      comment.textContent = entry.comment;   // только текст: чужой комментарий не исполняется как HTML
+      item.append(comment);
+    }
+
+    // удалять можно только записи этого устройства
+    if (entry.mine) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'delete';
+      remove.textContent = 'Удалить';
+      remove.setAttribute('aria-label', `Удалить запись: ${caption.textContent}${entry.name ? ', ' + entry.name : ''}`);
+      remove.addEventListener('click', () => deleteEntry(entry));
+      item.append(remove);
+    }
+    return item;
+  }
+
+  async function showHistory() {
+    const id = ++loadId;
+    setState('Загрузка…');
+    let data;
+    try {
+      data = await api(`/api/results?page=${page}`);
+    } catch (error) {
+      if (id !== loadId) return;
+      byId('list').replaceChildren();
+      byId('pager').hidden = true;
+      setState(`Не удалось загрузить историю: ${error.message}`, true);
+      return;
+    }
+    if (id !== loadId) return;
+
+    page = data.page;
+    pages = data.pages;
+    byId('list').replaceChildren(...data.items.map(renderEntry));
+    setState(data.total === 0 ? 'Пока нет сохранённых результатов.' : '');
+    byId('pager').hidden = pages === 1;
+    byId('pageInfo').textContent = `${page} из ${pages}`;
+    byId('prev').disabled = page === 1;
+    byId('next').disabled = page === pages;
+    drawCards();
+
+    // сервер мог вернуть другую страницу (например, после удаления последней записи): адрес выравнивается
+    if (!byId('history').hidden) window.history.replaceState(null, '', page > 1 ? `#history/${page}` : '#history');
+  }
+
+  byId('retry').addEventListener('click', showHistory);
+  byId('prev').addEventListener('click', () => { location.hash = `history/${page - 1}`; });
+  byId('next').addEventListener('click', () => { location.hash = `history/${page + 1}`; });
+
+  // адрес #history или #history/2 открывает историю, всё остальное — манометр
+  function route() {
+    const match = location.hash.match(/^#history(?:\/(\d+))?$/);
+    byId('home').hidden = Boolean(match);
+    byId('history').hidden = !match;
+    byId('nav').href = match ? '#' : '#history';
+    byId('nav').textContent = match ? '← Манометр' : 'История';
+    if (match) {
+      page = Number(match[1] || 1);
+      showHistory();
+      window.scrollTo(0, 0);
+    }
+  }
+
+  window.addEventListener('hashchange', route);
+  window.addEventListener('resize', drawCards);
+
+  // следим за размером самого холста: поворот экрана, смена раскладки
+  new ResizeObserver(resize).observe(canvas);
+  applyTheme();
+  resize();
+  // подставляем последнее сохранённое имя
+  try {
+    nameField.value = (localStorage.getItem(NAME_KEY) || '').slice(0, nameField.maxLength);
+  } catch (e) {}
+  nameField.dispatchEvent(new Event('input'));
+
+  setValue(target);
+  route();
+})();
+</script>
+</body>
+</html>

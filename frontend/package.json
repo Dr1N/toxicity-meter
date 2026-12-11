@@ -1,0 +1,13 @@
+{
+  "name": "toxicity-meter-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Static frontend of the toxicity meter",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
