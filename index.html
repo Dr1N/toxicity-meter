@@ -637,6 +637,7 @@
 
   // ---------- история ----------
   const STORAGE_KEY = 'toxicity-meter:history';
+  const NAME_KEY = 'toxicity-meter:name';   // последнее сохранённое имя
   const PER_PAGE = 20;
   const byId = id => document.getElementById(id);
   const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
@@ -659,6 +660,8 @@
     try {
       const items = [{ name: userName, value: target, time: Date.now() }, ...loadHistory()];
       localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+      // сохранение без имени не стирает запомненное
+      if (userName) localStorage.setItem(NAME_KEY, userName);
     } catch (e) {
       message = 'Не удалось сохранить: браузер запрещает или переполнил хранилище';
     }
@@ -758,6 +761,12 @@
   new ResizeObserver(resize).observe(canvas);
   applyTheme();
   resize();
+  // подставляем последнее сохранённое имя
+  try {
+    nameField.value = (localStorage.getItem(NAME_KEY) || '').slice(0, nameField.maxLength);
+  } catch (e) {}
+  nameField.dispatchEvent(new Event('input'));
+
   setValue(target);
   route();
 })();
