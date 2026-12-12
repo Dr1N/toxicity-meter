@@ -1,6 +1,6 @@
 {
   "name": "toxicity-meter-backend",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "API for the toxicity meter: shared history of saved results",
