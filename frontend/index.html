@@ -287,6 +287,8 @@
   .filters { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
   .filter { flex: 1 1 220px; max-width: 320px; text-align: left; }
   .filter label { margin-top: 0; }
+  .chip { align-self: flex-end; margin: 0; min-height: 44px; padding: 0 16px; }
+  .chip[aria-pressed="true"] { color: var(--bg); background: var(--ink); }
   .filters .reset { align-self: flex-end; margin: 0; min-height: 44px; padding: 0 16px; }
 
   dialog {
@@ -478,6 +480,7 @@
   <p class="note" id="historyNote"></p>
 
   <div class="filters" id="filters" hidden>
+    <button type="button" class="outline chip" id="mineOnly" aria-pressed="false">Только мои</button>
     <div class="filter">
       <label for="filterEmail">Логин (email), от 3 символов</label>
       <input type="text" id="filterEmail" list="emailOptions" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Логин">
@@ -1056,13 +1059,14 @@
 
   // ---------- фильтры общей истории ----------
   // Фильтр действует от 3 символов; короче — как будто поле пустое. Поиск по части значения.
-  const filters = { email: '', name: '' };
+  const filters = { email: '', name: '', mine: false };
   const effective = value => (value.trim().length >= FILTER_MIN ? value.trim() : '');
   const filterFields = { email: byId('filterEmail'), name: byId('filterName') };
   const optionLists = { email: byId('emailOptions'), name: byId('nameOptions') };
 
   function updateResetButton() {
-    byId('filtersReset').hidden = !(filters.email || filters.name);
+    byId('filtersReset').hidden = !(filters.email || filters.name || filters.mine);
+    byId('mineOnly').setAttribute('aria-pressed', String(filters.mine));
   }
 
   function applyFilters() {
@@ -1082,6 +1086,7 @@
     }
     filters.email = '';
     filters.name = '';
+    filters.mine = false;
     updateResetButton();
   }
 
@@ -1119,6 +1124,12 @@
     // выбор варианта из списка или Enter применяют фильтр сразу
     filterFields[field].addEventListener('change', () => { clearTimeout(applyTimers[field]); applyFilters(); });
   }
+  byId('mineOnly').addEventListener('click', () => {
+    filters.mine = !filters.mine;
+    updateResetButton();
+    page = 1;
+    showHistory();
+  });
   byId('filtersReset').addEventListener('click', () => { resetFilters(); page = 1; showHistory(); });
 
   // ---------- показ истории ----------
@@ -1128,7 +1139,7 @@
     byId('pageInfo').textContent = `${page} из ${pages}`;
     byId('prev').disabled = page === 1;
     byId('next').disabled = page === pages;
-    const filtered = filters.email || filters.name;
+    const filtered = filters.email || filters.name || filters.mine;
     setState(total === 0 ? (filtered ? 'Ничего не найдено по этим фильтрам.' : 'Пока нет сохранённых результатов.') : '');
     drawCards();
 
@@ -1156,6 +1167,7 @@
     const query = new URLSearchParams({ page });
     if (filters.email) query.set('email', filters.email);
     if (filters.name) query.set('name', filters.name);
+    if (filters.mine) query.set('mine', '1');
     let data;
     try {
       data = await api(`/api/results?${query}`);

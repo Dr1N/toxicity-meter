@@ -183,7 +183,7 @@ export function createApp({ pool, allowedOrigins, jwtSecret, limits = {} }) {
   // ---------- история (только для вошедших пользователей) ----------
 
   // Условия фильтров: логин (email автора) и имя, введённое в записи. Поиск по части строки без учёта регистра.
-  function historyFilters(query) {
+  function historyFilters(query, userId) {
     const email = validateFilter(query.email, 'Логин');
     if (!email.ok) return email;
     const name = validateFilter(query.name, 'Имя');
@@ -198,6 +198,11 @@ export function createApp({ pool, allowedOrigins, jwtSecret, limits = {} }) {
     if (name.value) {
       params.push(likePattern(name.value));
       conditions.push(`r.name ILIKE $${params.length} ESCAPE '\\'`);
+    }
+    // быстрый фильтр «только мои»
+    if (query.mine === '1') {
+      params.push(userId);
+      conditions.push(`r.user_id = $${params.length}::bigint`);
     }
     return { ok: true, where: conditions.length ? `WHERE ${conditions.join(' AND ')}` : '', params };
   }
@@ -231,7 +236,7 @@ export function createApp({ pool, allowedOrigins, jwtSecret, limits = {} }) {
   // новые первыми; mine=true у записей вошедшего пользователя; author — email автора
   app.get('/api/results', requireUser, readLimit, async (req, res, next) => {
     try {
-      const filters = historyFilters(req.query);
+      const filters = historyFilters(req.query, req.user.id);
       if (!filters.ok) return res.status(400).json({ error: filters.error });
 
       const { rows: [{ total }] } = await pool.query(
