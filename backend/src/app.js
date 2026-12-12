@@ -48,10 +48,10 @@ export function createApp({ pool, allowedOrigins, jwtSecret, limits = {} }) {
   const L = { ...DEFAULT_LIMITS, ...limits };
   const app = express();
 
-  // Railway добавляет в X-Forwarded-For два адреса: «клиент, edge-прокси» (edge меняется от запроса к запросу),
-  // а сокет — внутренний адрес. Доверяем двум прокси: тогда req.ip — настоящий клиент, и подделать его
-  // добавлением своего X-Forwarded-For нельзя. С 1 прокси лимиты считались бы по случайному edge-адресу.
-  app.set('trust proxy', 2);
+  // Запрос идёт через edge Railway и прокси frontend: X-Forwarded-For «клиент, edge», сокет — frontend.
+  // Edge меняется от запроса к запросу, поэтому доверяем трём звеньям (frontend, edge и его адрес в цепочке):
+  // тогда req.ip — настоящий клиент, и подделать его своим X-Forwarded-For нельзя.
+  app.set('trust proxy', 3);
   app.disable('x-powered-by');
 
   app.use(cors({
