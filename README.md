@@ -6,7 +6,7 @@
 | Папка | Что это | Где работает |
 |---|---|---|
 | `docs/` | Автономная версия: один HTML-файл, история в `localStorage` браузера | GitHub Pages: https://dr1n.github.io/toxicity-meter/ |
-| `frontend/` + `backend/` | Версия с аккаунтами и **общей историей** | Railway (проект `toxicity-meter`: frontend, backend, Postgres): https://frontend-production-e1ca54ab.up.railway.app |
+| `frontend/` + `backend/` | Версия с аккаунтами и **общей историей** | Railway (проект `toxicity-meter`: frontend, backend, Postgres): https://toxicity-meter.up.railway.app |
 
 Обе страницы адаптивные: тёмная и светлая тема (по системе и вручную), компактная вёрстка без прокрутки на телефоне, планшете и компьютере, отдельная раскладка для телефона в альбомной ориентации.
 
