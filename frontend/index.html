@@ -134,7 +134,9 @@
     border: 6px solid var(--ink);
   }
 
-  input[type="text"] {
+  input[type="text"],
+  input[type="email"],
+  input[type="password"] {
     width: 100%;
     height: 44px;
     margin-top: 6px;
@@ -233,22 +235,73 @@
 
   .status { min-height: 20px; margin-top: 4px; font-size: 13px; color: var(--muted); }
 
-  .nav {
+  /* правый край панели оставляет место кнопке темы */
+  .bar {
     position: absolute;
     top: 12px;
     left: 12px;
+    right: 68px;
+    display: flex;
+    gap: 8px;
+  }
+  .who {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 44px;
+    color: var(--muted);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .pill {
+    flex: none;
     display: flex;
     align-items: center;
+    min-height: 0;
     height: 44px;
+    margin: 0;
     padding: 0 16px;
+    font: inherit;
     font-size: 15px;
     font-weight: 700;
     color: var(--ink);
     text-decoration: none;
+    background: transparent;
     border: 2px solid var(--border);
     border-radius: 22px;
+    cursor: pointer;
   }
-  .nav:hover { background: var(--disc); }
+  .pill:hover { background: var(--disc); }
+  .pill[hidden] { display: none; }
+
+  .outline { color: var(--ink); background: var(--bg); border: 2px solid var(--ink); }
+  .outline:hover { background: var(--disc); }
+
+  .switch { width: 100%; margin-top: 12px; }
+
+  .filters { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
+  .filter { flex: 1 1 220px; max-width: 320px; text-align: left; }
+  .filter label { margin-top: 0; }
+  .filters .reset { align-self: flex-end; margin: 0; min-height: 44px; padding: 0 16px; }
+
+  dialog {
+    margin: auto;   /* общий сброс отступов выше убрал бы центрирование модального окна */
+    max-height: 92vh;
+    max-height: 92dvh;
+    overflow: auto;
+    width: min(92vw, 420px);
+    padding: 20px;
+    color: var(--ink);
+    background: var(--bg);
+    border: 2px solid var(--border);
+    border-radius: 14px;
+  }
+  dialog::backdrop { background: rgba(0, 0, 0, .55); }
+  dialog h2 { margin-bottom: 4px; font-size: 20px; }
+  dialog label { margin-top: 12px; }
+  dialog textarea { margin-bottom: 0; }
+  #editValue { width: 100%; }
 
   .history {
     align-self: flex-start;
@@ -275,14 +328,18 @@
     border-radius: 14px;
   }
   .item p { margin-bottom: 10px; margin-top: 6px; font-size: 13px; color: var(--muted); }
-  .item .delete {
-    width: 100%;
-    margin-top: auto;
+  .item .author { margin-top: 2px; overflow-wrap: anywhere; }
+  .item .row { display: flex; gap: 8px; margin-top: auto; }
+  .item .row button {
+    flex: 1;
+    margin: 0;
+    padding: 10px 8px;
     color: var(--ink);
     background: transparent;
     border: 2px solid var(--border);
   }
-  .item .delete:hover { color: #fff; background: #d0101f; border-color: #d0101f; }
+  .item .row button:hover { background: var(--disc); }
+  .item .row .delete:hover { color: #fff; background: #d0101f; border-color: #d0101f; }
 
   .pager {
     display: flex;
@@ -307,6 +364,10 @@
   button:focus-visible { outline: 2px solid #7aa2ff; outline-offset: 3px; }
 
   /* телефон вертикально */
+  @media (max-width: 380px) {
+    .who { display: none; }   /* на узком экране почта видна в строке состояния */
+  }
+
   @media (max-width: 480px) {
     body { padding: 12px; }
   }
@@ -352,7 +413,11 @@
   </svg>
 </button>
 
-<a class="nav" id="nav" href="#history">История</a>
+<nav class="bar" aria-label="Навигация">
+  <a class="pill" id="nav" href="#history">История</a>
+  <button type="button" class="pill" id="account">Войти</button>
+  <span class="who" id="who" hidden></span>
+</nav>
 
 <main class="card" id="home">
   <canvas id="gauge" role="img" aria-label="Toxicity gauge"></canvas>
@@ -375,13 +440,28 @@
     <button type="button" id="save">Сохранить</button>
     <button type="button" id="export">Скачать PNG</button>
   </div>
-  <div class="status" id="status" aria-live="polite">Сохранённое увидят все посетители</div>
+  <div class="status" id="status" aria-live="polite">Результат сохранится только в этом браузере</div>
   </div>
 </main>
 
 <section class="history" id="history" hidden>
   <h1>История</h1>
-  <p class="note">Общая история: результаты видят все посетители. Удалить можно только записи, сохранённые в этом браузере.</p>
+  <p class="note" id="historyNote"></p>
+
+  <div class="filters" id="filters" hidden>
+    <div class="filter">
+      <label for="filterEmail">Логин (email), от 3 символов</label>
+      <input type="text" id="filterEmail" list="emailOptions" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Логин">
+      <datalist id="emailOptions"></datalist>
+    </div>
+    <div class="filter">
+      <label for="filterName">Имя, от 3 символов</label>
+      <input type="text" id="filterName" list="nameOptions" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Имя">
+      <datalist id="nameOptions"></datalist>
+    </div>
+    <button type="button" class="outline reset" id="filtersReset" hidden>Сбросить</button>
+  </div>
+
   <p class="note" id="state" role="status"></p>
   <button type="button" id="retry" hidden>Повторить</button>
   <ul class="grid" id="list"></ul>
@@ -391,6 +471,43 @@
     <button type="button" id="next" aria-label="Следующая страница">→</button>
   </nav>
 </section>
+
+<dialog id="authDialog" aria-labelledby="authTitle">
+  <form id="authForm" novalidate>
+    <h2 id="authTitle">Вход</h2>
+    <label for="email">Email</label>
+    <input type="email" id="email" autocomplete="username" maxlength="254" spellcheck="false">
+    <label for="password">Пароль (от 8 символов)</label>
+    <input type="password" id="password" autocomplete="current-password" maxlength="128">
+    <div id="repeatRow" hidden>
+      <label for="password2">Повторите пароль</label>
+      <input type="password" id="password2" autocomplete="new-password" maxlength="128">
+    </div>
+    <div class="hint" id="authError" role="alert"></div>
+    <div class="actions">
+      <button type="submit" id="authSubmit">Войти</button>
+      <button type="button" class="outline" id="authCancel">Отмена</button>
+    </div>
+    <button type="button" class="outline switch" id="authSwitch">Создать аккаунт</button>
+  </form>
+</dialog>
+
+<dialog id="editDialog" aria-labelledby="editTitle">
+  <form id="editForm" novalidate>
+    <h2 id="editTitle">Изменить запись</h2>
+    <label for="editName">Имя (пусто или 3–16 символов)</label>
+    <input type="text" id="editName" maxlength="16" autocomplete="off">
+    <label for="editValue">Уровень (0–100)</label>
+    <input type="number" id="editValue" min="0" max="100">
+    <label for="editComment">Комментарий</label>
+    <textarea id="editComment" rows="3" maxlength="200"></textarea>
+    <div class="hint" id="editError" role="alert"></div>
+    <div class="actions">
+      <button type="submit" id="editSubmit">Сохранить</button>
+      <button type="button" class="outline" id="editCancel">Отмена</button>
+    </div>
+  </form>
+</dialog>
 
 <script src="config.js"></script>
 <script>
@@ -677,42 +794,81 @@
   // смена темы в системе применяется без перезагрузки
   systemDark.addEventListener('change', applyTheme);
 
-  // ---------- история (хранится на сервере и общая для всех) ----------
-  const NAME_KEY = 'toxicity-meter:name';     // последнее сохранённое имя
-  const OWNER_KEY = 'toxicity-meter:owner';   // секрет устройства для удаления своих записей
+  // ---------- история ----------
+  // Без входа история локальная: хранится в этом браузере. После входа результаты сохраняются на сервере,
+  // а вошедшие пользователи видят общую историю всех пользователей.
+  const NAME_KEY = 'toxicity-meter:name';         // последнее сохранённое имя
+  const LOCAL_KEY = 'toxicity-meter:history';     // локальная история (без входа)
+  const SESSION_KEY = 'toxicity-meter:session';   // JWT и данные пользователя
   const API = String((window.APP_CONFIG && window.APP_CONFIG.apiUrl) || '').replace(/\/+$/, '');
-  const DEFAULT_STATUS = 'Сохранённое увидят все посетители';
+  const PER_PAGE = 20;
+  const FILTER_MIN = 3;
   const byId = id => document.getElementById(id);
   const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeStyle: 'short' });
   let page = 1;
   let pages = 1;
   let loadId = 0;       // отбрасывает ответы, устаревшие из-за быстрого листания
-  let deviceToken;
 
-  // сервер хранит только хэш секрета: по нему узнаёт «свои» записи и разрешает их удалять
-  function ownerToken() {
-    if (deviceToken) return deviceToken;
-    try { deviceToken = localStorage.getItem(OWNER_KEY); } catch (e) {}
-    if (!/^[0-9a-f]{48}$/.test(deviceToken || '')) {
-      const bytes = crypto.getRandomValues(new Uint8Array(24));
-      deviceToken = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
-      try { localStorage.setItem(OWNER_KEY, deviceToken); } catch (e) {}
-    }
-    return deviceToken;
+  // ---------- вход ----------
+  // session = { token (JWT), expiresAt (мс), user: { email, role } }. Роль здесь нужна только для кнопок:
+  // права проверяет сервер. Просроченный токен при загрузке выбрасывается.
+  let session = null;
+  try {
+    const saved = JSON.parse(localStorage.getItem(SESSION_KEY));
+    if (saved && typeof saved.token === 'string' && Number(saved.expiresAt) > Date.now()
+        && saved.user && typeof saved.user.email === 'string') session = saved;
+    else localStorage.removeItem(SESSION_KEY);
+  } catch (e) {}
+  const isAdmin = () => Boolean(session && session.user.role === 'admin');
+
+  function saveSession(next) {
+    session = next;
+    try {
+      if (next) localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+      else localStorage.removeItem(SESSION_KEY);
+    } catch (e) {}
+    if (!next) resetFilters();
+    updateAuthUi();
+  }
+
+  const defaultStatus = () => (session
+    ? `${session.user.email} · результат увидят все вошедшие`
+    : 'Результат сохранится только в этом браузере');
+  let statusTimer = null;
+
+  function updateAuthUi() {
+    byId('account').textContent = session ? 'Выйти' : 'Войти';
+    const who = byId('who');
+    who.hidden = !session;
+    who.textContent = session ? `${session.user.email}${isAdmin() ? ' · админ' : ''}` : '';
+    who.title = session ? `Вы вошли как ${session.user.email}${isAdmin() ? ' (администратор)' : ''}` : '';
+    if (!statusTimer) byId('status').textContent = defaultStatus();
+    // источник истории и кнопки в карточках зависят от пользователя: старые карточки убираются сразу
+    byId('list').replaceChildren();
+    if (!byId('history').hidden) showHistory();
   }
 
   async function api(path, options = {}) {
+    // просроченный токен не отправляется: сразу выходим на этой странице
+    if (session && Date.now() >= session.expiresAt) saveSession(null);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
     try {
       const response = await fetch(API + path, {
         ...options,
         signal: controller.signal,
-        headers: { 'X-Owner-Token': ownerToken(), ...(options.body ? { 'Content-Type': 'application/json' } : {}) }
+        headers: {
+          ...(session ? { Authorization: `Bearer ${session.token}` } : {}),
+          ...(options.body ? { 'Content-Type': 'application/json' } : {})
+        }
       });
       if (response.status === 204) return null;
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || `Ошибка сервера (${response.status})`);
+      if (!response.ok) {
+        // токен отозван или недействителен: на этой странице выходим из аккаунта
+        if (response.status === 401 && session) saveSession(null);
+        throw new Error(data.error || `Ошибка сервера (${response.status})`);
+      }
       return data;
     } catch (error) {
       if (error.name === 'AbortError') throw new Error('Сервер не отвечает, попробуйте позже');
@@ -723,12 +879,36 @@
     }
   }
 
+  // ---------- локальная история (без входа) ----------
+  // новые записи в начале списка; повреждённые данные пропускаются
+  function loadLocal() {
+    try {
+      const data = JSON.parse(localStorage.getItem(LOCAL_KEY));
+      if (!Array.isArray(data)) return [];
+      return data.filter(e => e && Number.isFinite(e.value) && Number.isFinite(e.time) && typeof e.name === 'string');
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function storeLocal(items) {
+    try {
+      localStorage.setItem(LOCAL_KEY, JSON.stringify(items));
+    } catch (e) {
+      throw new Error('браузер запрещает запись или хранилище переполнено');
+    }
+  }
+
+  const sameLocal = (a, b) => a.time === b.time && a.value === b.value && a.name === b.name && a.comment === b.comment;
+
   // результат сохранения показывается 3 секунды, потом возвращается обычная подсказка
-  let statusTimer;
   function flashStatus(message) {
     byId('status').textContent = message;
     clearTimeout(statusTimer);
-    statusTimer = setTimeout(() => { byId('status').textContent = DEFAULT_STATUS; }, 3000);
+    statusTimer = setTimeout(() => {
+      statusTimer = null;
+      byId('status').textContent = defaultStatus();
+    }, 3000);
   }
 
   byId('save').addEventListener('click', async () => {
@@ -736,13 +916,16 @@
     if (button.disabled) return;
     button.disabled = true;   // защита от двойного клика
     try {
-      const saved = await api('/api/results', {
-        method: 'POST',
-        body: JSON.stringify({ name: userName, value: target, comment: byId('comment').value.trim() })
-      });
+      const comment = byId('comment').value.trim();
+      if (session) {
+        const saved = await api('/api/results', { method: 'POST', body: JSON.stringify({ name: userName, value: target, comment }) });
+        flashStatus(`Сохранено в общую историю: ${saved.value}%`);
+      } else {
+        storeLocal([{ name: userName, value: target, comment, time: Date.now() }, ...loadLocal()]);
+        flashStatus(`Сохранено в этом браузере: ${target}%`);
+      }
       // имя запоминается только после успешного сохранения; без имени запомненное не стирается
       if (userName) try { localStorage.setItem(NAME_KEY, userName); } catch (e) {}
-      flashStatus(`Сохранено: ${saved.value}%`);
     } catch (error) {
       flashStatus(`Не удалось сохранить: ${error.message}`);
     } finally {
@@ -761,15 +944,24 @@
     }
   }
 
+  // запись истории в общем виде: local — из этого браузера, иначе с сервера (есть id, author, mine)
   async function deleteEntry(entry) {
     const who = entry.name ? ` (${entry.name})` : '';
     if (!confirm(`Удалить запись ${entry.value}%${who} от ${dateFormat.format(new Date(entry.createdAt))}?`)) return;
     try {
-      await api(`/api/results/${encodeURIComponent(entry.id)}`, { method: 'DELETE' });
+      if (entry.local) {
+        // список читается заново: его могли изменить в другой вкладке
+        const items = loadLocal();
+        const index = items.findIndex(e => sameLocal(e, entry.local));
+        if (index !== -1) items.splice(index, 1);
+        storeLocal(items);
+      } else {
+        await api(`/api/results/${encodeURIComponent(entry.id)}`, { method: 'DELETE' });
+      }
     } catch (error) {
       alert(`Не удалось удалить: ${error.message}`);
     }
-    showHistory();   // список перечитывается в любом случае: сервер сам вернёт допустимую страницу
+    showHistory();   // список перечитывается в любом случае: допустимую страницу определяет showHistory
   }
 
   function setState(text, retry = false) {
@@ -787,10 +979,19 @@
     picture.dataset.name = entry.name;
     picture.setAttribute('role', 'img');
     picture.setAttribute('aria-label', `Toxicity: ${entry.value}%${entry.name ? ', ' + entry.name : ''}`);
+    item.append(picture);
+
+    // имя нарисовано на манометре, под ним в скобках — почта, под которой человек был залогинен
+    if (entry.author) {
+      const author = document.createElement('p');
+      author.className = 'author';
+      author.textContent = `(${entry.author})`;
+      item.append(author);
+    }
 
     const caption = document.createElement('p');
     caption.textContent = `${entry.value}% · ${dateFormat.format(new Date(entry.createdAt))}`;
-    item.append(picture, caption);
+    item.append(caption);
 
     if (entry.comment) {
       const comment = document.createElement('p');
@@ -799,25 +1000,136 @@
       item.append(comment);
     }
 
-    // удалять можно только записи этого устройства
-    if (entry.mine) {
+    // свои записи удаляет автор, любые правит и удаляет администратор (сервер проверяет права сам)
+    const row = document.createElement('div');
+    row.className = 'row';
+    const label = `${caption.textContent}${entry.name ? ', ' + entry.name : ''}`;
+    if (!entry.local && isAdmin()) {
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.textContent = 'Изменить';
+      edit.setAttribute('aria-label', `Изменить запись: ${label}`);
+      edit.addEventListener('click', () => openEdit(entry));
+      row.append(edit);
+    }
+    if (entry.local || entry.mine || isAdmin()) {
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'delete';
       remove.textContent = 'Удалить';
-      remove.setAttribute('aria-label', `Удалить запись: ${caption.textContent}${entry.name ? ', ' + entry.name : ''}`);
+      remove.setAttribute('aria-label', `Удалить запись: ${label}`);
       remove.addEventListener('click', () => deleteEntry(entry));
-      item.append(remove);
+      row.append(remove);
     }
+    if (row.children.length > 0) item.append(row);
     return item;
+  }
+
+  // ---------- фильтры общей истории ----------
+  // Фильтр действует от 3 символов; короче — как будто поле пустое. Поиск по части значения.
+  const filters = { email: '', name: '' };
+  const effective = value => (value.trim().length >= FILTER_MIN ? value.trim() : '');
+  const filterFields = { email: byId('filterEmail'), name: byId('filterName') };
+  const optionLists = { email: byId('emailOptions'), name: byId('nameOptions') };
+
+  function updateResetButton() {
+    byId('filtersReset').hidden = !(filters.email || filters.name);
+  }
+
+  function applyFilters() {
+    const next = { email: effective(filterFields.email.value), name: effective(filterFields.name.value) };
+    if (next.email === filters.email && next.name === filters.name) return;
+    Object.assign(filters, next);
+    updateResetButton();
+    page = 1;
+    if (location.hash === '#history') showHistory();
+    else location.hash = 'history';   // hashchange перечитает историю с первой страницы
+  }
+
+  function resetFilters() {
+    for (const field of ['email', 'name']) {
+      filterFields[field].value = '';
+      optionLists[field].replaceChildren();
+    }
+    filters.email = '';
+    filters.name = '';
+    updateResetButton();
+  }
+
+  // подсказки: после паузы в наборе, не чаще одного запроса в 300 мс на поле
+  const suggestTimers = {};
+  const suggestSeq = { email: 0, name: 0 };
+  function scheduleSuggest(field) {
+    clearTimeout(suggestTimers[field]);
+    const text = filterFields[field].value.trim();
+    if (text.length < FILTER_MIN) {
+      optionLists[field].replaceChildren();
+      return;
+    }
+    suggestTimers[field] = setTimeout(async () => {
+      const seq = ++suggestSeq[field];
+      try {
+        const data = await api(`/api/results/suggest?field=${field}&q=${encodeURIComponent(text)}`);
+        if (seq !== suggestSeq[field]) return;   // пришёл устаревший ответ
+        optionLists[field].replaceChildren(...data.values.map(value => {
+          const option = document.createElement('option');
+          option.value = value;
+          return option;
+        }));
+      } catch (e) {}
+    }, 300);
+  }
+
+  const applyTimers = {};
+  for (const field of ['email', 'name']) {
+    filterFields[field].addEventListener('input', () => {
+      scheduleSuggest(field);
+      clearTimeout(applyTimers[field]);
+      applyTimers[field] = setTimeout(applyFilters, 500);
+    });
+    // выбор варианта из списка или Enter применяют фильтр сразу
+    filterFields[field].addEventListener('change', () => { clearTimeout(applyTimers[field]); applyFilters(); });
+  }
+  byId('filtersReset').addEventListener('click', () => { resetFilters(); page = 1; showHistory(); });
+
+  // ---------- показ истории ----------
+  function showPage(entries, total) {
+    byId('list').replaceChildren(...entries.map(renderEntry));
+    byId('pager').hidden = pages === 1;
+    byId('pageInfo').textContent = `${page} из ${pages}`;
+    byId('prev').disabled = page === 1;
+    byId('next').disabled = page === pages;
+    const filtered = filters.email || filters.name;
+    setState(total === 0 ? (filtered ? 'Ничего не найдено по этим фильтрам.' : 'Пока нет сохранённых результатов.') : '');
+    drawCards();
+
+    // страница могла измениться (например, после удаления последней записи): адрес выравнивается
+    if (!byId('history').hidden) window.history.replaceState(null, '', page > 1 ? `#history/${page}` : '#history');
   }
 
   async function showHistory() {
     const id = ++loadId;
+    byId('filters').hidden = !session;
+    byId('historyNote').textContent = session
+      ? 'Общая история всех пользователей, видна только вошедшим.'
+      : 'Локальная история: хранится только в этом браузере. Войдите, чтобы видеть общую историю.';
+
+    if (!session) {
+      const items = loadLocal();
+      pages = Math.max(1, Math.ceil(items.length / PER_PAGE));
+      page = Math.min(Math.max(1, page), pages);
+      const slice = items.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+      showPage(slice.map(e => ({ local: e, name: e.name, value: e.value, comment: e.comment || '', createdAt: e.time })), items.length);
+      return;
+    }
+
     setState('Загрузка…');
+    const query = new URLSearchParams({ page });
+    if (filters.email) query.set('email', filters.email);
+    if (filters.name) query.set('name', filters.name);
     let data;
     try {
-      data = await api(`/api/results?page=${page}`);
+      data = await api(`/api/results?${query}`);
     } catch (error) {
       if (id !== loadId) return;
       byId('list').replaceChildren();
@@ -826,34 +1138,139 @@
       return;
     }
     if (id !== loadId) return;
-
     page = data.page;
     pages = data.pages;
-    byId('list').replaceChildren(...data.items.map(renderEntry));
-    setState(data.total === 0 ? 'Пока нет сохранённых результатов.' : '');
-    byId('pager').hidden = pages === 1;
-    byId('pageInfo').textContent = `${page} из ${pages}`;
-    byId('prev').disabled = page === 1;
-    byId('next').disabled = page === pages;
-    drawCards();
-
-    // сервер мог вернуть другую страницу (например, после удаления последней записи): адрес выравнивается
-    if (!byId('history').hidden) window.history.replaceState(null, '', page > 1 ? `#history/${page}` : '#history');
+    showPage(data.items, data.total);
   }
 
   byId('retry').addEventListener('click', showHistory);
   byId('prev').addEventListener('click', () => { location.hash = `history/${page - 1}`; });
   byId('next').addEventListener('click', () => { location.hash = `history/${page + 1}`; });
 
-  // адрес #history или #history/2 открывает историю, всё остальное — манометр
+  // ---------- окно входа и регистрации ----------
+  const authDialog = byId('authDialog');
+  let authMode = 'login';
+
+  function setAuthMode(mode) {
+    authMode = mode;
+    const register = mode === 'register';
+    byId('authTitle').textContent = register ? 'Регистрация' : 'Вход';
+    byId('authSubmit').textContent = register ? 'Зарегистрироваться' : 'Войти';
+    byId('authSwitch').textContent = register ? 'У меня уже есть аккаунт' : 'Создать аккаунт';
+    byId('repeatRow').hidden = !register;
+    byId('password').autocomplete = register ? 'new-password' : 'current-password';
+    byId('authError').textContent = '';
+  }
+
+  function openAuth() {
+    setAuthMode('login');
+    for (const id of ['email', 'password', 'password2']) byId(id).value = '';
+    authDialog.showModal();
+    byId('email').focus();
+  }
+
+  byId('authSwitch').addEventListener('click', () => setAuthMode(authMode === 'login' ? 'register' : 'login'));
+  byId('authCancel').addEventListener('click', () => authDialog.close());
+
+  byId('authForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const submit = byId('authSubmit');
+    if (submit.disabled) return;
+    const error = text => { byId('authError').textContent = text; };
+
+    const email = byId('email').value.trim();
+    const password = byId('password').value;
+    const register = authMode === 'register';
+    if (!email || !password) return error('Введите email и пароль');
+    if (register && [...password].length < 8) return error('Пароль: не короче 8 символов');
+    if (register && password !== byId('password2').value) return error('Пароли не совпадают');
+
+    submit.disabled = true;
+    error('');
+    try {
+      const data = await api(`/api/auth/${authMode}`, {
+        method: 'POST',
+        body: JSON.stringify({ email, password, ...(register ? { passwordConfirm: byId('password2').value } : {}) })
+      });
+      for (const id of ['password', 'password2']) byId(id).value = '';
+      authDialog.close();
+      saveSession({ token: data.token, expiresAt: Date.parse(data.expiresAt), user: { email: data.user.email, role: data.user.role } });
+      flashStatus(register ? 'Аккаунт создан, вы вошли' : 'Вы вошли');
+    } catch (failure) {
+      error(failure.message);
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  byId('account').addEventListener('click', () => {
+    if (!session) {
+      openAuth();
+      return;
+    }
+    // JWT хранится только в браузере: выход удаляет его здесь, на сервере отзывать нечего
+    saveSession(null);
+    flashStatus('Вы вышли');
+  });
+
+  // после перезагрузки токен проверяется на сервере; при отказе (401) api() сам закроет сессию
+  async function verifySession() {
+    if (!session) return;
+    try {
+      const { user } = await api('/api/auth/me');
+      if (session && (user.email !== session.user.email || user.role !== session.user.role)) {
+        saveSession({ token: session.token, expiresAt: session.expiresAt, user: { email: user.email, role: user.role } });
+      }
+    } catch (e) {}
+  }
+
+  // ---------- правка записи (администратор) ----------
+  const editDialog = byId('editDialog');
+  let editing = null;
+
+  function openEdit(entry) {
+    editing = entry;
+    byId('editName').value = entry.name;
+    byId('editValue').value = entry.value;
+    byId('editComment').value = entry.comment;
+    byId('editError').textContent = '';
+    editDialog.showModal();
+  }
+
+  byId('editCancel').addEventListener('click', () => editDialog.close());
+
+  byId('editForm').addEventListener('submit', async event => {
+    event.preventDefault();
+    const button = byId('editSubmit');
+    if (button.disabled || !editing) return;
+    button.disabled = true;
+    try {
+      await api(`/api/results/${encodeURIComponent(editing.id)}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: byId('editName').value.trim(),
+          value: byId('editValue').valueAsNumber,
+          comment: byId('editComment').value.trim()
+        })
+      });
+      editDialog.close();
+      showHistory();
+    } catch (error) {
+      byId('editError').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  // #history и #history/2 — история; всё остальное — манометр
   function route() {
-    const match = location.hash.match(/^#history(?:\/(\d+))?$/);
-    byId('home').hidden = Boolean(match);
-    byId('history').hidden = !match;
-    byId('nav').href = match ? '#' : '#history';
-    byId('nav').textContent = match ? '← Манометр' : 'История';
-    if (match) {
-      page = Number(match[1] || 1);
+    const historyMatch = location.hash.match(/^#history(?:\/(\d+))?$/);
+    byId('home').hidden = Boolean(historyMatch);
+    byId('history').hidden = !historyMatch;
+    byId('nav').href = historyMatch ? '#' : '#history';
+    byId('nav').textContent = historyMatch ? '← Манометр' : 'История';
+    if (historyMatch) {
+      page = Number(historyMatch[1] || 1);
       showHistory();
       window.scrollTo(0, 0);
     }
@@ -873,7 +1290,9 @@
   nameField.dispatchEvent(new Event('input'));
 
   setValue(target);
+  updateAuthUi();
   route();
+  verifySession();
 })();
 </script>
 </body>
