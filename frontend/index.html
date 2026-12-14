@@ -319,6 +319,24 @@
   .history h1 { margin: 4px 0 2px; font-size: 22px; }
   .note { font-size: 13px; color: var(--muted); }
 
+  /* переключатели вида истории и график */
+  .toggles { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
+  .seg { display: inline-flex; overflow: hidden; border: 2px solid var(--border); border-radius: 10px; }
+  .seg button { min-height: 36px; margin: 0; padding: 4px 12px; font-size: 14px; color: var(--ink); background: transparent; border-radius: 0; }
+  .seg button:hover { background: var(--disc); }
+  .seg button[aria-pressed="true"] { color: var(--bg); background: var(--ink); }
+  #chart svg { display: block; width: 100%; margin-top: 10px; touch-action: pan-y; }
+  #chart text { font-size: 11px; fill: var(--muted); }
+  #chart .axis { stroke: var(--border); }
+  #chart .guide { stroke: var(--muted); stroke-dasharray: 3 3; }
+  .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 8px; }
+  .legend button { display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: 32px; margin: 0; padding: 4px 10px;
+    font-size: 13px; font-weight: 400; color: var(--ink); background: transparent; border: 2px solid var(--border); border-radius: 16px; overflow-wrap: anywhere; }
+  .legend button:hover { background: var(--disc); }
+  .legend button[aria-pressed="false"] { opacity: .45; }
+  .legend i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+  .readout { min-height: 36px; margin-top: 8px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -378,6 +396,8 @@
   @media (pointer: coarse) {
     input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="range"] { height: 44px; }
     button { min-height: 44px; }
+    .seg button { min-height: 44px; }
+    .legend button { min-height: 44px; }
   }
 
   /* телефон: в истории две карточки в ряд */
@@ -479,6 +499,23 @@
   <h1>История</h1>
   <p class="note" id="historyNote"></p>
 
+  <div class="toggles">
+    <div class="seg" role="group" aria-label="Вид истории" data-key="view">
+      <button type="button" data-value="list" aria-pressed="true">Список</button>
+      <button type="button" data-value="chart" aria-pressed="false">График</button>
+    </div>
+    <div class="seg" role="group" aria-label="Группировка" data-key="group" id="groupSeg" hidden>
+      <button type="button" data-value="login" aria-pressed="true">По пользователям</button>
+      <button type="button" data-value="all" aria-pressed="false">Общий</button>
+    </div>
+    <div class="seg" role="group" aria-label="Период" data-key="period" id="periodSeg" hidden>
+      <button type="button" data-value="7" aria-pressed="false">7 дн</button>
+      <button type="button" data-value="30" aria-pressed="true">30 дн</button>
+      <button type="button" data-value="90" aria-pressed="false">90 дн</button>
+      <button type="button" data-value="all" aria-pressed="false">Всё</button>
+    </div>
+  </div>
+
   <div class="filters" id="filters" hidden>
     <button type="button" class="outline chip" id="mineOnly" aria-pressed="false">Только мои</button>
     <div class="filter">
@@ -496,6 +533,11 @@
 
   <p class="note" id="state" role="status"></p>
   <button type="button" id="retry" hidden>Повторить</button>
+  <div id="chartBox" hidden>
+    <div id="chart"></div>
+    <div class="readout" id="readout" aria-live="polite"></div>
+    <div class="legend" id="legend"></div>
+  </div>
   <ul class="grid" id="list"></ul>
   <nav class="pager" id="pager" aria-label="Страницы истории" hidden>
     <button type="button" id="prev" aria-label="Предыдущая страница">←</button>
@@ -1132,6 +1174,215 @@
   });
   byId('filtersReset').addEventListener('click', () => { resetFilters(); page = 1; showHistory(); });
 
+  // ---------- график ----------
+  // По оси X время, по Y уровень. Точка — медиана за день, неделю или месяц.
+  const chart = { view: 'list', group: 'login', period: '30' };
+  const COLORS = ['#3b82f6', '#a855f7', '#06b6d4', '#ec4899', '#f97316', '#84cc16', '#b45309', '#64748b'];
+  const SHOWN_BY_DEFAULT = 5;
+  const DAY = 86400000;
+  const BUCKET_LABEL = { day: 'по дням', week: 'по неделям', month: 'по месяцам' };
+  const dayLabel = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const monthLabel = new Intl.DateTimeFormat('ru-RU', { month: 'short', year: '2-digit', timeZone: 'UTC' });
+  const toggled = new Map();   // логин → показан ли, если пользователь менял это в легенде
+  let chartData = null;        // последние загруженные точки: нужны для перерисовки без запроса
+
+  // начало интервала в местном времени в виде 'YYYY-MM-DD' (неделя с понедельника, как в базе)
+  function bucketKey(time, bucket) {
+    const d = new Date(time);
+    if (bucket === 'week') d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+    if (bucket === 'month') d.setDate(1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  const median = sorted => (sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2;
+
+  // без входа график строится по локальной истории прямо в браузере
+  function localStats() {
+    const since = chart.period === 'all' ? 0 : Date.now() - Number(chart.period) * DAY;
+    const items = loadLocal().filter(e => e.time >= since);
+    const span = items.length ? (Date.now() - Math.min(...items.map(e => e.time))) / DAY : 0;
+    const bucket = chart.period === '90' ? 'week'
+      : chart.period !== 'all' || span <= 60 ? 'day' : span <= 400 ? 'week' : 'month';
+    const groups = new Map();
+    for (const e of items) {
+      const key = bucketKey(e.time, bucket);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(e.value);
+    }
+    const points = [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([t, values]) => {
+      values.sort((a, b) => a - b);
+      return { login: '', t, median: median(values), min: values[0], max: values[values.length - 1], count: values.length };
+    });
+    return { bucket, points };
+  }
+
+  function svgNode(name, attributes, parent) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+    if (parent) parent.append(node);
+    return node;
+  }
+
+  function clearChart() {
+    chartData = null;
+    byId('chart').replaceChildren();
+    byId('legend').replaceChildren();
+    byId('readout').textContent = '';
+  }
+
+  function drawChart() {
+    if (!chartData || byId('chartBox').hidden || byId('history').hidden) return;
+    const { bucket, points, byLogin } = chartData;
+    const series = new Map();
+    for (const p of points) {
+      if (!series.has(p.login)) series.set(p.login, []);
+      series.get(p.login).push({ ...p, x: Date.parse(p.t) });
+    }
+    // самые активные первыми: они получают цвета и показываются сразу
+    const total = list => list.reduce((sum, p) => sum + p.count, 0);
+    const lines = [...series].sort((a, b) => total(b[1]) - total(a[1]) || a[0].localeCompare(b[0]))
+      .map(([login, list], i) => ({
+        login, list, color: COLORS[i % COLORS.length],
+        label: byLogin ? login || 'без автора' : 'Медиана всех записей',
+        shown: toggled.has(login) ? toggled.get(login) : i < SHOWN_BY_DEFAULT
+      }));
+    const visible = lines.filter(line => line.shown);
+
+    const box = byId('chart');
+    const width = Math.max(260, box.clientWidth);
+    const height = Math.round(Math.min(360, Math.max(200, window.innerHeight * 0.42)));
+    const pad = { left: 30, right: 10, top: 8, bottom: 20 };
+    const xs = points.map(p => Date.parse(p.t));
+    let start = chart.period === 'all' ? Math.min(...xs) : Date.parse(bucketKey(Date.now() - Number(chart.period) * DAY, bucket));
+    let end = Math.max(Date.parse(bucketKey(Date.now(), bucket)), ...xs);
+    if (end - start < DAY) { start -= DAY; end += DAY; }
+    const x = t => pad.left + (t - start) / (end - start) * (width - pad.left - pad.right);
+    const y = v => pad.top + (100 - v) / 100 * (height - pad.top - pad.bottom);
+
+    const svg = svgNode('svg', { viewBox: `0 0 ${width} ${height}`, height, role: 'img', 'aria-label': 'График уровня токсичности' });
+    // фон повторяет зоны манометра
+    for (const [from, to, fill] of [[0, 100 / 3, '#55f20c'], [100 / 3, 200 / 3, '#fdc010'], [200 / 3, 100, '#e80c1c']]) {
+      svgNode('rect', { x: pad.left, width: width - pad.left - pad.right, y: y(to), height: y(from) - y(to), fill, opacity: 0.12 }, svg);
+    }
+    for (const v of [0, 25, 50, 75, 100]) {
+      svgNode('line', { class: 'axis', x1: pad.left, x2: width - pad.right, y1: y(v), y2: y(v) }, svg);
+      svgNode('text', { x: pad.left - 5, y: y(v) + 4, 'text-anchor': 'end' }, svg).textContent = v;
+    }
+    const format = bucket === 'month' ? monthLabel : dayLabel;
+    const ticks = Math.max(2, Math.min(6, Math.floor(width / 90)));
+    for (let i = 0; i < ticks; i++) {
+      const t = start + (end - start) * i / (ticks - 1);
+      const anchor = i === 0 ? 'start' : i === ticks - 1 ? 'end' : 'middle';
+      svgNode('text', { x: x(t), y: height - 5, 'text-anchor': anchor }, svg).textContent = format.format(t);
+    }
+    for (const line of visible) {
+      // в общем режиме полоса показывает разброс от минимума до максимума
+      if (!byLogin && line.list.length > 1) {
+        const area = [...line.list.map(p => `${x(p.x)},${y(p.max)}`), ...[...line.list].reverse().map(p => `${x(p.x)},${y(p.min)}`)];
+        svgNode('polygon', { points: area.join(' '), fill: line.color, opacity: 0.18 }, svg);
+      }
+      svgNode('polyline', {
+        points: line.list.map(p => `${x(p.x)},${y(p.median)}`).join(' '), fill: 'none', stroke: line.color,
+        'stroke-width': 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'
+      }, svg);
+      for (const p of line.list) svgNode('circle', { cx: x(p.x), cy: y(p.median), r: 3.5, fill: line.color }, svg);
+    }
+
+    // значения ближайшей даты: по наведению мыши или тапу
+    const guide = svgNode('line', { class: 'guide', y1: pad.top, y2: height - pad.bottom, visibility: 'hidden' }, svg);
+    const hint = `Медиана ${BUCKET_LABEL[bucket]}. Наведите или нажмите на график, чтобы увидеть значения.`;
+    const pick = event => {
+      const rect = svg.getBoundingClientRect();
+      const px = (event.clientX - rect.left) * width / rect.width;
+      let nearest = null;
+      for (const line of visible) {
+        for (const p of line.list) if (nearest === null || Math.abs(x(p.x) - px) < Math.abs(x(nearest) - px)) nearest = p.x;
+      }
+      if (nearest === null) return;
+      guide.setAttribute('x1', x(nearest));
+      guide.setAttribute('x2', x(nearest));
+      guide.setAttribute('visibility', 'visible');
+      const parts = [];
+      for (const line of visible) {
+        const p = line.list.find(point => point.x === nearest);
+        if (!p) continue;
+        const range = byLogin ? '' : `, от ${p.min}% до ${p.max}%`;
+        parts.push(`${line.label}: ${Math.round(p.median * 10) / 10}%${range} (записей: ${p.count})`);
+      }
+      const date = { day: '', week: 'неделя с ', month: '' }[bucket] + format.format(nearest);
+      byId('readout').textContent = `${date} — ${parts.join(' · ')}`;
+    };
+    svg.addEventListener('pointermove', pick);
+    svg.addEventListener('pointerdown', pick);
+
+    box.replaceChildren(svg);
+    byId('readout').textContent = hint;
+    byId('legend').replaceChildren(...(byLogin ? lines : []).map(line => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.setAttribute('aria-pressed', String(line.shown));
+      const dot = document.createElement('i');
+      dot.style.background = line.color;
+      button.append(dot, line.label);
+      button.addEventListener('click', () => { toggled.set(line.login, !line.shown); drawChart(); });
+      return button;
+    }));
+  }
+
+  async function showChart(id) {
+    const byLogin = Boolean(session) && chart.group === 'login';
+    clearChart();
+    let data;
+    if (!session) {
+      data = localStats();
+    } else {
+      setState('Загрузка…');
+      const query = new URLSearchParams({
+        period: chart.period, group: byLogin ? 'login' : 'all', tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+      });
+      if (filters.email) query.set('email', filters.email);
+      if (filters.name) query.set('name', filters.name);
+      if (filters.mine) query.set('mine', '1');
+      try {
+        data = await api(`/api/results/stats?${query}`);
+      } catch (error) {
+        if (id === loadId) setState(`Не удалось построить график: ${error.message}`, true);
+        return;
+      }
+      if (id !== loadId) return;
+    }
+    if (data.points.length === 0) {
+      setState('Нет записей за выбранный период.');
+      return;
+    }
+    setState('');
+    chartData = { ...data, byLogin };
+    drawChart();
+  }
+
+  function updateViewControls() {
+    const isChart = chart.view === 'chart';
+    byId('chartBox').hidden = !isChart;
+    byId('list').hidden = isChart;
+    byId('periodSeg').hidden = !isChart;
+    byId('groupSeg').hidden = !isChart || !session;   // без входа логинов нет
+    for (const seg of document.querySelectorAll('.seg')) {
+      for (const button of seg.children) button.setAttribute('aria-pressed', String(chart[seg.dataset.key] === button.dataset.value));
+    }
+  }
+
+  for (const seg of document.querySelectorAll('.seg')) {
+    seg.addEventListener('click', event => {
+      const button = event.target.closest('button');
+      if (!button || chart[seg.dataset.key] === button.dataset.value) return;
+      chart[seg.dataset.key] = button.dataset.value;
+      showHistory();
+    });
+  }
+
+  let resizeTimer = null;
+  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawChart, 150); });
+
   // ---------- показ истории ----------
   function showPage(entries, total) {
     byId('list').replaceChildren(...entries.map(renderEntry));
@@ -1153,6 +1404,12 @@
     byId('historyNote').textContent = session
       ? 'Общая история всех пользователей, видна только вошедшим.'
       : 'Локальная история: хранится только в этом браузере. Войдите, чтобы видеть общую историю.';
+    updateViewControls();
+    if (chart.view === 'chart') {
+      byId('pager').hidden = true;
+      byId('list').replaceChildren();
+      return showChart(id);
+    }
 
     if (!session) {
       const items = loadLocal();
