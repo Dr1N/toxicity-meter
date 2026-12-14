@@ -33,7 +33,7 @@
 | `GET /api/auth/me` | текущий пользователь |
 | `GET /api/results?page=N&email=…&name=…&mine=1` | общая история, новые первыми, по 20 на странице; фильтры по части значения от 3 символов; `mine=1` — только записи текущего пользователя |
 | `GET /api/results/suggest?field=email\|name&q=…` | подсказки для фильтров (до 10) |
-| `GET /api/results/stats?period=7\|30\|90\|all&group=login\|all&tz=Europe/Kyiv` | точки графика `{bucket, points:[{login, t, median, min, max, count}]}`; фильтры те же, что у списка |
+| `GET /api/results/stats?period=7\|30\|90\|all&group=login\|all&offset=120` | точки графика `{bucket, points:[{login, t, median, min, max, count}]}`; фильтры те же, что у списка |
 | `POST /api/results` | `{name?, value, comment?}` — запись привязывается к пользователю |
 | `PUT /api/results/:id` | правка записи, только администратор |
 | `DELETE /api/results/:id` | автор или администратор |

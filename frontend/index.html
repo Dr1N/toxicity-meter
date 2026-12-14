@@ -1338,7 +1338,7 @@
     } else {
       setState('Загрузка…');
       const query = new URLSearchParams({
-        period: chart.period, group: byLogin ? 'login' : 'all', tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+        period: chart.period, group: byLogin ? 'login' : 'all', offset: -new Date().getTimezoneOffset()
       });
       if (filters.email) query.set('email', filters.email);
       if (filters.name) query.set('name', filters.name);

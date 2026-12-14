@@ -208,16 +208,6 @@ export function createApp({ pool, allowedOrigins, jwtSecret, limits = {} }) {
   }
 
   const STATS_PERIODS = new Set(['7', '30', '90', 'all']);
-  function validTimeZone(zone) {
-    if (typeof zone !== 'string' || !/^[A-Za-z0-9_+\-/]{1,64}$/.test(zone) || !zone.includes('/')) return false;
-    try {
-      new Intl.DateTimeFormat('en', { timeZone: zone });
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
   // Подсказки для фильтров: значения, содержащие введённый текст (от 3 символов), самые частые первыми.
   app.get('/api/results/suggest', requireUser, readLimit, async (req, res, next) => {
     try {
@@ -253,7 +243,10 @@ export function createApp({ pool, allowedOrigins, jwtSecret, limits = {} }) {
       const period = String(req.query.period ?? '30');
       if (!STATS_PERIODS.has(period)) return res.status(400).json({ error: 'period: 7, 30, 90 или all' });
       const byLogin = req.query.group === 'login';
-      const zone = validTimeZone(req.query.tz) ? req.query.tz : 'UTC';   // дни считаются по часам пользователя
+      // дни считаются по часам пользователя: смещение от UTC в минутах. Имя пояса не годится —
+      // браузер может прислать старое (Europe/Kiev), которого нет в базе
+      const shift = Number(req.query.offset);
+      const offset = Number.isInteger(shift) && Math.abs(shift) <= 840 ? shift : 0;
 
       const params = [...filters.params];
       let where = filters.where;
@@ -271,11 +264,11 @@ export function createApp({ pool, allowedOrigins, jwtSecret, limits = {} }) {
         bucket = days <= 60 ? 'day' : days <= 400 ? 'week' : 'month';
       }
 
-      params.push(zone, bucket);
+      params.push(offset, bucket);
       const login = byLogin ? "coalesce(u.email, '')" : "''";
       const { rows } = await pool.query(
         `SELECT ${login} AS login,
-                to_char(date_trunc($${params.length}, r.created_at AT TIME ZONE $${params.length - 1}), 'YYYY-MM-DD') AS t,
+                to_char(date_trunc($${params.length}, (r.created_at + make_interval(mins => $${params.length - 1}::int)) AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS t,
                 percentile_cont(0.5) WITHIN GROUP (ORDER BY r.value) AS median,
                 min(r.value)::int AS min, max(r.value)::int AS max, count(*)::int AS count
            ${from}
