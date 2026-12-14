@@ -22,6 +22,27 @@
     --disc: #e2e2e2;
     --border: #e2e2e2;
     --hover: #333333;
+
+    /* отступы: шаг 4px */
+    --s1: 4px;
+    --s2: 8px;
+    --s3: 12px;
+    --s4: 16px;
+    --s5: 24px;
+    --s6: 32px;
+    /* шрифты: подписи и служебный текст, основной, заголовок окна, заголовок страницы */
+    --text-s: 14px;
+    --text-m: 16px;
+    --text-l: 20px;
+    --text-xl: 24px;
+    /* элементы управления */
+    --control: 44px;
+    --control-s: 36px;
+    --radius: 10px;
+    --radius-l: 16px;
+    /* промежуток между блоками формы растёт вместе с высотой экрана */
+    --gap: clamp(8px, 1.8vh, 16px);
+    --gap: clamp(8px, 1.8dvh, 16px);
   }
 
   /* системная тема, если пользователь не выбрал светлую вручную */
@@ -51,6 +72,7 @@
   }
 
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
 
   body {
     min-height: 100vh;
@@ -58,11 +80,134 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 60px 12px 12px;   /* сверху место под панель навигации */
+    padding: 68px var(--s4) var(--s4);   /* сверху место под панель навигации */
     font-family: "Segoe UI", Roboto, Arial, sans-serif;
+    font-size: var(--text-m);
+    line-height: 1.4;
     color: var(--ink);
     background: var(--bg);
   }
+
+  /* ---------- общие элементы ---------- */
+
+  label {
+    display: block;
+    font-size: var(--text-s);
+    line-height: 20px;
+    color: var(--muted);
+    text-align: left;
+  }
+
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="number"],
+  textarea {
+    display: block;
+    width: 100%;
+    height: var(--control);
+    padding: 0 var(--s3);
+    font: inherit;
+    font-size: var(--text-m);   /* не меньше 16px, иначе iOS приближает страницу при фокусе */
+    color: inherit;
+    background: var(--bg);
+    border: 2px solid var(--border);
+    border-radius: var(--radius);
+  }
+  input::placeholder, textarea::placeholder { color: var(--muted); opacity: .8; }
+
+  textarea {
+    height: 60px;
+    padding: 6px var(--s3);
+    line-height: 22px;
+    resize: none;
+  }
+
+  button {
+    min-height: var(--control);
+    padding: var(--s2) var(--s4);
+    font: inherit;
+    font-size: var(--text-m);
+    font-weight: 600;
+    line-height: 20px;
+    color: var(--bg);
+    background: var(--ink);
+    border: 2px solid var(--ink);
+    border-radius: var(--radius);
+    cursor: pointer;
+  }
+  button:hover { background: var(--hover); }
+
+  .outline { color: var(--ink); background: var(--bg); }
+  .outline:hover { background: var(--disc); }
+
+  input:focus-visible,
+  textarea:focus-visible,
+  a:focus-visible,
+  button:focus-visible { outline: 2px solid #7aa2ff; outline-offset: 2px; }
+
+  .hint { font-size: var(--text-s); line-height: 20px; color: var(--muted); }
+
+  /* ---------- панель навигации ---------- */
+
+  /* правый край оставляет место кнопке темы */
+  .bar {
+    position: absolute;
+    top: var(--s3);
+    left: var(--s3);
+    right: calc(var(--control) + var(--s3) + var(--s2));
+    display: flex;
+    gap: var(--s2);
+  }
+  .who {
+    flex: 1 1 0;
+    min-width: 0;
+    align-self: center;
+    padding-left: var(--s1);
+    overflow: hidden;
+    font-size: var(--text-s);
+    color: var(--muted);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .pill {
+    flex: none;
+    display: flex;
+    align-items: center;
+    height: var(--control);
+    padding: 0 var(--s4);
+    font: inherit;
+    font-size: var(--text-s);
+    font-weight: 600;
+    color: var(--ink);
+    text-decoration: none;
+    background: transparent;
+    border: 2px solid var(--border);
+    border-radius: 22px;
+    cursor: pointer;
+  }
+  .pill:hover { background: var(--disc); }
+
+  .theme-toggle {
+    position: fixed;
+    top: var(--s3);
+    right: var(--s3);
+    display: grid;
+    place-items: center;
+    width: var(--control);
+    height: var(--control);
+    padding: 0;
+    color: var(--ink);
+    background: var(--bg);
+    border-color: var(--border);
+    border-radius: 50%;
+  }
+  .theme-toggle:hover { background: var(--disc); }
+  .theme-toggle .sun,
+  .theme-toggle.is-dark .moon { display: none; }
+  .theme-toggle.is-dark .sun { display: block; }
+
+  /* ---------- манометр и форма ---------- */
 
   .card {
     width: 100%;
@@ -71,55 +216,49 @@
   }
 
   /* по высоте манометр ужимается так, чтобы форма под ним помещалась на экран без прокрутки */
-  canvas {
+  #gauge {
     display: block;
     width: 100%;
-    max-width: max(240px, calc((100vh - 390px) * 480 / 336));
-    max-width: max(240px, calc((100dvh - 390px) * 480 / 336));
+    max-width: max(195px, calc((100vh - 392px - 4 * var(--gap)) * 480 / 336));
+    max-width: max(195px, calc((100dvh - 392px - 4 * var(--gap)) * 480 / 336));
     margin: 0 auto;
     aspect-ratio: 480 / 336;
   }
 
   .panel {
-    max-width: 420px;
-    margin: 2px auto 0;
-  }
-
-  label {
-    display: block;
-    font-size: 13px;
-    color: var(--muted);
-  }
-
-  .controls {
     display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-top: 2px;
+    flex-direction: column;
+    gap: var(--gap);
+    max-width: 420px;
+    margin: var(--gap) auto 0;
   }
+  .field { display: flex; flex-direction: column; gap: var(--s1); }
+  /* подсказка про имя стоит в строке подписи и не сдвигает форму */
+  .field-head { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: var(--s2); }
+  .field-head .hint { margin-left: auto; color: var(--ink); }
+
+  .controls { display: flex; align-items: center; gap: var(--s3); }
+  .controls input[type="number"] { flex: none; width: 80px; text-align: center; font-weight: 600; }
 
   /* сам input высокий, чтобы по нему было легко попасть пальцем */
   input[type="range"] {
     flex: 1;
     min-width: 0;
-    height: 40px;
+    height: var(--control);
     appearance: none;
     background: transparent;
     cursor: pointer;
   }
-
   input[type="range"]::-webkit-slider-runnable-track {
     height: 8px;
     border-radius: 4px;
     background: linear-gradient(90deg, #55f20c 33.3%, #fdc010 33.3% 66.6%, #e80c1c 66.6%);
   }
-
   input[type="range"]::-moz-range-track {
     height: 8px;
     border-radius: 4px;
     background: linear-gradient(90deg, #55f20c 33.3%, #fdc010 33.3% 66.6%, #e80c1c 66.6%);
   }
-
   input[type="range"]::-webkit-slider-thumb {
     appearance: none;
     width: 28px;
@@ -129,7 +268,6 @@
     background: var(--bg);
     border: 6px solid var(--ink);
   }
-
   input[type="range"]::-moz-range-thumb {
     width: 16px;
     height: 16px;
@@ -138,305 +276,205 @@
     border: 6px solid var(--ink);
   }
 
-  input[type="text"],
-  input[type="email"],
-  input[type="password"] {
-    width: 100%;
-    height: 40px;
-    margin-top: 4px;
-    padding: 0 12px;
-    font: inherit;
-    font-size: 17px;
-    text-align: center;
-    color: inherit;
-    background: var(--bg);
-    border: 2px solid var(--border);
-    border-radius: 10px;
-  }
-
-  textarea {
-    display: block;
-    width: 100%;
-    height: 52px;
-    margin-top: 4px;
-    padding: 6px 12px;
-    font: inherit;
-    font-size: 16px;
-    line-height: 22px;
-    color: inherit;
-    background: var(--bg);
-    border: 2px solid var(--border);
-    border-radius: 10px;
-    resize: none;
-  }
-  label[for="comment"] + textarea { margin-bottom: 8px; }
-
-  /* место под подсказку занято всегда, чтобы вёрстка не прыгала */
-  .hint {
-    min-height: 16px;
-    font-size: 12px;
-    line-height: 16px;
-    color: var(--muted);
-  }
-
-  input[type="number"] {
-    width: 84px;
-    height: 40px;
-    padding: 0 10px;
-    font: inherit;
-    font-size: 18px;
-    text-align: center;
-    color: inherit;
-    background: var(--bg);
-    border: 2px solid var(--border);
-    border-radius: 10px;
-  }
-
-  button {
-    min-height: 40px;
-    margin-top: 12px;
-    padding: 8px 20px;
-    font: inherit;
-    font-weight: 700;
-    color: var(--bg);
-    background: var(--ink);
-    border: 0;
-    border-radius: 10px;
-    cursor: pointer;
-  }
-  button:hover { background: var(--hover); }
-
-  .theme-toggle {
-    position: fixed;
-    top: 12px;
-    right: 12px;
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    margin: 0;
-    padding: 0;
-    color: var(--ink);
-    background: var(--bg);
-    border: 2px solid var(--border);
-    border-radius: 50%;
-  }
-  .theme-toggle:hover { background: var(--disc); }
-  .theme-toggle .sun,
-  .theme-toggle.is-dark .moon { display: none; }
-  .theme-toggle.is-dark .sun { display: block; }
-
-  [hidden] { display: none !important; }
-
-  .actions {
-    display: flex;
-    gap: 10px;
-    margin-top: 12px;
-  }
-  .actions button { flex: 1; margin: 0; padding: 10px 12px; border: 2px solid var(--ink); }
+  .actions { display: flex; flex-wrap: wrap; gap: var(--s3); }
+  .actions button { flex: 1 1 120px; padding-inline: var(--s3); white-space: nowrap; }
   #export { color: var(--ink); background: var(--bg); }
   #export:hover { background: var(--disc); }
 
-  .status { min-height: 16px; margin-top: 2px; font-size: 13px; color: var(--muted); }
+  .status { min-height: 20px; margin-top: calc(var(--s2) - var(--gap)); font-size: var(--text-s); line-height: 20px; color: var(--muted); text-wrap: balance; }
 
-  /* правый край панели оставляет место кнопке темы */
-  .bar {
-    position: absolute;
-    top: 12px;
-    left: 12px;
-    right: 68px;
-    display: flex;
-    gap: 8px;
-  }
-  .who {
-    flex: 1 1 0;
-    min-width: 0;
-    overflow: hidden;
-    font-size: 13px;
-    line-height: 44px;
-    color: var(--muted);
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .pill {
-    flex: none;
-    display: flex;
-    align-items: center;
-    min-height: 0;
-    height: 44px;
-    margin: 0;
-    padding: 0 16px;
-    font: inherit;
-    font-size: 15px;
-    font-weight: 700;
-    color: var(--ink);
-    text-decoration: none;
-    background: transparent;
-    border: 2px solid var(--border);
-    border-radius: 22px;
-    cursor: pointer;
-  }
-  .pill:hover { background: var(--disc); }
-  .pill[hidden] { display: none; }
-
-  .outline { color: var(--ink); background: var(--bg); border: 2px solid var(--ink); }
-  .outline:hover { background: var(--disc); }
-
-  .switch { width: 100%; margin-top: 12px; }
-
-  .filters { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 12px; }
-  .filter { flex: 1 1 220px; max-width: 320px; text-align: left; }
-  .filter label { margin-top: 0; }
-  .chip { align-self: flex-end; margin: 0; min-height: 44px; padding: 0 16px; }
-  .chip[aria-pressed="true"] { color: var(--bg); background: var(--ink); }
-  .filters .reset { align-self: flex-end; margin: 0; min-height: 44px; padding: 0 16px; }
+  /* ---------- окна ---------- */
 
   dialog {
     margin: auto;   /* общий сброс отступов выше убрал бы центрирование модального окна */
-    max-height: 92vh;
-    max-height: 92dvh;
+    width: min(calc(100vw - 24px), 400px);
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
     overflow: auto;
-    width: min(92vw, 420px);
-    padding: 20px;
+    padding: var(--s5);
     color: var(--ink);
     background: var(--bg);
     border: 2px solid var(--border);
-    border-radius: 14px;
+    border-radius: var(--radius-l);
   }
   dialog::backdrop { background: rgba(0, 0, 0, .55); }
-  dialog h2 { margin-bottom: 4px; font-size: 20px; }
-  dialog label { margin-top: 12px; }
-  dialog textarea { margin-bottom: 0; }
-  #editValue { width: 100%; }
+  dialog form, dialog form > div:not(.hint):not(.actions) { display: flex; flex-direction: column; gap: var(--s1); }
+  dialog h2 { font-size: var(--text-l); line-height: 28px; }
+  dialog label { margin-top: var(--s3); }
+  dialog .hint { min-height: 20px; margin: var(--s1) 0; color: var(--ink); }
+  .switch {
+    margin-top: var(--s2);
+    color: var(--ink);
+    background: transparent;
+    border-color: transparent;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .switch:hover { background: var(--disc); }
+
+  /* ---------- история ---------- */
 
   .history {
     align-self: flex-start;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s4);
     width: 100%;
-    max-width: 960px;
-    padding-top: 4px;
+    max-width: 920px;
     text-align: center;
   }
-  .history h1 { margin: 4px 0 2px; font-size: 22px; }
-  .note { font-size: 13px; color: var(--muted); }
+  .history h1 { font-size: var(--text-xl); line-height: 32px; }
+  .history header { display: flex; flex-direction: column; gap: var(--s1); }
+  .note { font-size: var(--text-s); line-height: 20px; color: var(--muted); text-wrap: balance; }
+  #retry { align-self: center; }
 
-  /* переключатели вида истории и график */
-  .toggles { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
-  .seg { display: inline-flex; overflow: hidden; border: 2px solid var(--border); border-radius: 10px; }
-  .seg button { min-height: 36px; margin: 0; padding: 4px 12px; font-size: 14px; color: var(--ink); background: transparent; border-radius: 0; }
+  /* переключатели вида истории */
+  .toggles { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s3); }
+  .seg { display: inline-flex; gap: 2px; padding: 2px; border: 2px solid var(--border); border-radius: 12px; }
+  .seg button {
+    flex: 1 0 auto;
+    min-height: var(--control-s);
+    padding: var(--s1) var(--s3);
+    font-size: var(--text-s);
+    color: var(--ink);
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+  }
   .seg button:hover { background: var(--disc); }
   .seg button[aria-pressed="true"] { color: var(--bg); background: var(--ink); }
-  #chart svg { display: block; width: 100%; margin-top: 10px; touch-action: pan-y; }
-  #chart text { font-size: 11px; fill: var(--muted); }
+
+  .filters { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end; gap: var(--s3); }
+  .filter { flex: 1 1 200px; max-width: 280px; display: flex; flex-direction: column; gap: var(--s1); }
+  .chip[aria-pressed="true"] { color: var(--bg); background: var(--ink); }
+
+  /* график */
+  #chartBox { display: flex; flex-direction: column; gap: var(--s3); }
+  #chart svg { display: block; width: 100%; touch-action: pan-y; }
+  #chart text { font-size: 12px; fill: var(--muted); }
   #chart .axis { stroke: var(--border); }
   #chart .guide { stroke: var(--muted); stroke-dasharray: 3 3; }
-  .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-top: 8px; }
-  .legend button { display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: 32px; margin: 0; padding: 4px 10px;
-    font-size: 13px; font-weight: 400; color: var(--ink); background: transparent; border: 2px solid var(--border); border-radius: 16px; overflow-wrap: anywhere; }
+  .readout { min-height: 40px; font-size: var(--text-s); line-height: 20px; color: var(--muted); text-wrap: balance; overflow-wrap: anywhere; }
+  .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s2); }
+  .legend button {
+    display: flex;
+    align-items: center;
+    gap: var(--s2);
+    max-width: 100%;
+    min-height: var(--control-s);
+    padding: var(--s1) var(--s3);
+    font-size: var(--text-s);
+    font-weight: 400;
+    text-align: left;
+    color: var(--ink);
+    background: transparent;
+    border-color: var(--border);
+    border-radius: 20px;
+    overflow-wrap: anywhere;
+  }
   .legend button:hover { background: var(--disc); }
   .legend button[aria-pressed="false"] { opacity: .45; }
   .legend i { flex: none; width: 10px; height: 10px; border-radius: 50%; }
-  .readout { min-height: 36px; margin-top: 8px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 
+  /* список */
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 10px;
-    margin-top: 10px;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: var(--s4);
     list-style: none;
   }
   .item {
     display: flex;
     flex-direction: column;
-    padding: 10px;
+    gap: var(--s2);
+    padding: var(--s3);
     border: 2px solid var(--border);
-    border-radius: 14px;
+    border-radius: var(--radius-l);
   }
-  .item p { margin-bottom: 10px; margin-top: 6px; font-size: 13px; color: var(--muted); }
-  .item .author { margin-top: 2px; overflow-wrap: anywhere; }
-  .item .row { display: flex; gap: 8px; margin-top: auto; }
+  .item canvas { display: block; width: 100%; height: auto; aspect-ratio: 480 / 336; }
+  .item p { font-size: var(--text-s); line-height: 20px; color: var(--muted); overflow-wrap: anywhere; }
+  .item .value { font-size: var(--text-l); font-weight: 700; line-height: 24px; color: var(--ink); }
+  .item .comment {
+    padding-top: var(--s2);
+    text-align: left;
+    color: var(--ink);
+    white-space: pre-wrap;
+    border-top: 2px solid var(--border);
+  }
+  .item .row { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: auto; padding-top: var(--s1); }
   .item .row button {
     flex: 1;
-    margin: 0;
-    padding: 10px 8px;
+    min-height: var(--control-s);
+    padding-inline: var(--s2);
+    font-size: var(--text-s);
     color: var(--ink);
     background: transparent;
-    border: 2px solid var(--border);
+    border-color: var(--border);
   }
   .item .row button:hover { background: var(--disc); }
   .item .row .delete:hover { color: #fff; background: #d0101f; border-color: #d0101f; }
 
-  .pager {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    margin: 12px 0;
-    font-size: 14px;
-  }
-  .pager button { margin: 0; padding: 10px 16px; }
+  .pager { display: flex; align-items: center; justify-content: center; gap: var(--s4); font-size: var(--text-s); }
+  .pager button { min-width: var(--control); }
   .pager button:disabled { opacity: .3; cursor: default; }
 
-  .item .comment {
-    color: var(--ink);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+  /* ---------- размеры экранов ---------- */
+
+  /* сенсорные экраны: всё, по чему нажимают, не ниже 44px */
+  @media (pointer: coarse) {
+    .legend button, .item .row button { min-height: var(--control); }
+    .seg button { min-height: 40px; }
   }
 
-  input:focus-visible,
-  textarea:focus-visible,
-  a:focus-visible,
-  button:focus-visible { outline: 2px solid #7aa2ff; outline-offset: 3px; }
+  /* телефон */
+  @media (max-width: 520px) {
+    body { padding: 64px var(--s3) var(--s3); }
+    .history { gap: var(--s3); }
+    .toggles { gap: var(--s2); }
+    .seg { width: 100%; }
+    /* фильтры в две колонки, быстрый фильтр и сброс на всю ширину */
+    .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
+    .filter { max-width: none; }
+    .filters > button { grid-column: 1 / -1; }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s2); }
+    .item { padding: var(--s2); }
+    dialog { padding: var(--s4); }
+  }
 
-  /* телефон вертикально */
   @media (max-width: 380px) {
     .who { display: none; }   /* на узком экране почта видна в строке состояния */
   }
 
-  /* сенсорные экраны: элементы управления не ниже 44px */
-  @media (pointer: coarse) {
-    input[type="text"], input[type="email"], input[type="password"], input[type="number"], input[type="range"] { height: 44px; }
-    button { min-height: 44px; }
-    .seg button { min-height: 44px; }
-    .legend button { min-height: 44px; }
-  }
-
-  /* телефон: в истории две карточки в ряд */
-  @media (max-width: 480px) {
-    body { padding: 58px 10px 10px; }
-    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-    .item { padding: 8px; }
-    .item .row button { padding: 8px 4px; font-size: 13px; }
-    .filter { flex-basis: 100%; max-width: none; }
-  }
-
-  /* широкий экран: манометр слева, форма справа, страница ниже */
-  @media (min-width: 860px) and (min-height: 480px) {
+  /* широкий экран: манометр слева, форма справа */
+  @media (min-width: 860px) and (min-height: 501px) {
     .card {
       display: flex;
       align-items: center;
-      gap: 32px;
-      max-width: 980px;
+      gap: 48px;
+      max-width: 1000px;
     }
-    canvas { flex: 1 1 0; min-width: 0; max-width: max(320px, calc((100vh - 120px) * 480 / 336)); margin: 0; }
-    .panel { flex: none; width: 360px; margin: 0; }
+    #gauge { flex: 1 1 0; min-width: 0; max-width: max(320px, calc((100vh - 140px) * 480 / 336)); margin: 0; }
+    .panel { flex: none; width: 380px; margin: 0; }
   }
 
   /* телефон горизонтально: индикатор слева, управление справа */
   @media (orientation: landscape) and (max-height: 500px) {
-    body { padding: 56px 12px 8px; }
+    :root { --gap: 8px; }
+    body { padding: 64px var(--s4) var(--s2); }
     .card {
       display: flex;
       align-items: center;
-      gap: 20px;
+      gap: var(--s5);
       max-width: 900px;
     }
-    canvas {
+    #gauge {
       flex: 1;
       min-width: 0;
-      max-width: calc((100vh - 70px) * 480 / 336);
+      max-width: calc((100vh - 80px) * 480 / 336);
       margin: 0;
     }
-    .panel { width: 40%; margin: 0; }
+    .panel { width: 44%; margin: 0; }
+    .field { gap: 0; }
     .panel label {
       position: absolute;
       width: 1px;
@@ -444,11 +482,21 @@
       overflow: hidden;
       clip-path: inset(50%);
     }
-    .hint { min-height: 0; }
-    textarea { height: 44px; }
-    label[for="comment"] + textarea { margin-bottom: 4px; }
-    .actions { margin-top: 8px; gap: 8px; }
-    .actions button { padding: 8px 6px; font-size: 14px; white-space: nowrap; }
+    textarea { height: var(--control); }
+    .actions { gap: var(--s2); }
+    .actions button { padding-inline: var(--s2); font-size: var(--text-s); }
+    dialog { padding: var(--s2) var(--s4); max-height: calc(100dvh - 8px); }
+    dialog h2 { font-size: var(--text-m); line-height: 20px; }
+    dialog label { margin-top: var(--s1); }
+    dialog form, dialog form > div:not(.hint):not(.actions) { gap: 0; }
+    dialog input { height: 38px; }
+    dialog textarea { height: var(--control); }
+    dialog .hint { min-height: 8px; margin: 0; }
+    .switch { min-height: var(--control-s); margin-top: var(--s1); padding-block: var(--s1); }
+    .toggles { gap: var(--s2); }
+    .seg button { padding-inline: 10px; }
+    .history { gap: var(--s3); }
+    .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
 </style>
 </head>
@@ -474,17 +522,25 @@
   <canvas id="gauge" role="img" aria-label="Toxicity gauge"></canvas>
 
   <div class="panel">
-  <label for="name">Имя (необязательно)</label>
-  <input type="text" id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Имя: от 3 до 16 символов" aria-describedby="hint">
-  <div class="hint" id="hint" aria-live="polite"></div>
+  <div class="field">
+    <div class="field-head">
+      <label for="name">Имя (необязательно)</label>
+      <span class="hint" id="hint" aria-live="polite"></span>
+    </div>
+    <input type="text" id="name" maxlength="16" autocomplete="off" spellcheck="false" placeholder="От 3 до 16 символов" aria-describedby="hint">
+  </div>
 
-  <label for="comment">Комментарий (необязательно)</label>
-  <textarea id="comment" rows="2" maxlength="200" autocomplete="off" placeholder="Комментарий"></textarea>
+  <div class="field">
+    <label for="comment">Комментарий (необязательно)</label>
+    <textarea id="comment" rows="2" maxlength="200" autocomplete="off" placeholder="Что произошло"></textarea>
+  </div>
 
-  <label for="level">Уровень токсичности (0–100)</label>
-  <div class="controls">
-    <input type="range" id="slider" min="0" max="100" value="25" aria-label="Ползунок уровня">
-    <input type="number" id="level" min="0" max="100" value="25">
+  <div class="field">
+    <label for="level">Уровень токсичности (0–100)</label>
+    <div class="controls">
+      <input type="range" id="slider" min="0" max="100" value="25" aria-label="Ползунок уровня">
+      <input type="number" id="level" min="0" max="100" value="25">
+    </div>
   </div>
 
   <div class="actions">
@@ -496,8 +552,10 @@
 </main>
 
 <section class="history" id="history" hidden>
-  <h1>История</h1>
-  <p class="note" id="historyNote"></p>
+  <header>
+    <h1>История</h1>
+    <p class="note" id="historyNote"></p>
+  </header>
 
   <div class="toggles">
     <div class="seg" role="group" aria-label="Вид истории" data-key="view">
@@ -519,13 +577,13 @@
   <div class="filters" id="filters" hidden>
     <button type="button" class="outline chip" id="mineOnly" aria-pressed="false">Только мои</button>
     <div class="filter">
-      <label for="filterEmail">Логин (email), от 3 символов</label>
-      <input type="text" id="filterEmail" list="emailOptions" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Логин">
+      <label for="filterEmail">Логин (email)</label>
+      <input type="text" id="filterEmail" list="emailOptions" maxlength="64" autocomplete="off" spellcheck="false" placeholder="От 3 символов">
       <datalist id="emailOptions"></datalist>
     </div>
     <div class="filter">
-      <label for="filterName">Имя, от 3 символов</label>
-      <input type="text" id="filterName" list="nameOptions" maxlength="64" autocomplete="off" spellcheck="false" placeholder="Имя">
+      <label for="filterName">Имя</label>
+      <input type="text" id="filterName" list="nameOptions" maxlength="64" autocomplete="off" spellcheck="false" placeholder="От 3 символов">
       <datalist id="nameOptions"></datalist>
     </div>
     <button type="button" class="outline reset" id="filtersReset" hidden>Сбросить</button>
@@ -1059,13 +1117,18 @@
     if (entry.author) {
       const author = document.createElement('p');
       author.className = 'author';
-      author.textContent = `(${entry.author})`;
+      // длинная почта переносится перед @, а не посреди домена
+      const at = entry.author.indexOf('@');
+      author.append(`(${entry.author.slice(0, at)}`, document.createElement('wbr'), `${entry.author.slice(at)})`);
       item.append(author);
     }
 
-    const caption = document.createElement('p');
-    caption.textContent = `${entry.value}% · ${dateFormat.format(new Date(entry.createdAt))}`;
-    item.append(caption);
+    const value = document.createElement('p');
+    value.className = 'value';
+    value.textContent = `${entry.value}%`;
+    const date = document.createElement('p');
+    date.textContent = dateFormat.format(new Date(entry.createdAt));
+    item.append(value, date);
 
     if (entry.comment) {
       const comment = document.createElement('p');
@@ -1077,7 +1140,7 @@
     // свои записи удаляет автор, любые правит и удаляет администратор (сервер проверяет права сам)
     const row = document.createElement('div');
     row.className = 'row';
-    const label = `${caption.textContent}${entry.name ? ', ' + entry.name : ''}`;
+    const label = `${value.textContent}, ${date.textContent}${entry.name ? ', ' + entry.name : ''}`;
     if (!entry.local && isAdmin()) {
       const edit = document.createElement('button');
       edit.type = 'button';
@@ -1251,7 +1314,7 @@
     const box = byId('chart');
     const width = Math.max(260, box.clientWidth);
     const height = Math.round(Math.min(360, Math.max(200, window.innerHeight * 0.42)));
-    const pad = { left: 30, right: 10, top: 8, bottom: 20 };
+    const pad = { left: 32, right: 12, top: 10, bottom: 24 };
     const xs = points.map(p => Date.parse(p.t));
     let start = chart.period === 'all' ? Math.min(...xs) : Date.parse(bucketKey(Date.now() - Number(chart.period) * DAY, bucket));
     let end = Math.max(Date.parse(bucketKey(Date.now(), bucket)), ...xs);
